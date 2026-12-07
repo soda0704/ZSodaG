@@ -1,68 +1,481 @@
 [gd_scene format=3 uid="uid://ojj5yvkr85ou"]
 
-[ext_resource type="Material" path="res://assets/models/architecture/arctic_base_rebuild/weathered_coating.tres" id="coating"]
+[ext_resource type="Shape3D" path="res://assets/models/architecture/arctic_base_rebuild/fittings_collision.res" id="fittings_collision"]
 [ext_resource type="Shape3D" path="res://assets/models/architecture/arctic_base_rebuild/shell_collision.res" id="collision"]
-[ext_resource type="ArrayMesh" path="res://assets/models/architecture/arctic_base_rebuild/entrance_reveals_extended.res" id="extended_reveals"]
 [ext_resource type="PackedScene" uid="uid://sbkvyk1jp1aw" path="res://assets/models/architecture/arctic_base_rebuild/arctic_base_rebuild.glb" id="shell"]
+[ext_resource type="Shader" path="res://assets/models/architecture/arctic_base_rebuild/polar_cladding.gdshader" id="cladding"]
+[ext_resource type="Texture2D" path="res://assets/models/architecture/arctic_base_rebuild/arctic_base_rebuild_concrete_facade_cold_albedo.png" id="wall_color"]
+[ext_resource type="Texture2D" path="res://assets/models/architecture/arctic_base_rebuild/arctic_base_rebuild_concrete_tile_facade_rough.png" id="wall_rough"]
+[ext_resource type="Texture2D" path="res://assets/models/architecture/arctic_base_rebuild/arctic_base_rebuild_concrete_tile_facade_nor_gl.jpg" id="wall_normal"]
+[ext_resource type="Texture2D" path="res://assets/models/architecture/arctic_base_rebuild/arctic_base_rebuild_painted_roof_albedo.png" id="roof_color"]
+[ext_resource type="Texture2D" path="res://assets/models/architecture/arctic_base_rebuild/arctic_base_rebuild_painted_roof_roughness.png" id="roof_rough"]
+[ext_resource type="Texture2D" path="res://assets/models/architecture/arctic_base_rebuild/arctic_base_rebuild_polar_metric_coat_normal.png" id="roof_normal"]
+
+[ext_resource type="Texture2D" path="res://assets/environments/snow/snow006/runtime_albedo_ao.res" id="snow_color"]
+[ext_resource type="Texture2D" path="res://assets/environments/snow/snow006/runtime_normal_rough.res" id="snow_detail"]
+
+[ext_resource type="ArrayMesh" path="res://assets/models/architecture/arctic_base_rebuild/roof_snow.res" id="roof_snow"]
+
+
+[ext_resource type="PackedScene" path="res://scenes/art/base/exterior/station_service_dressing.tscn" id="service_dressing"]
+
+[sub_resource type="StandardMaterial3D" id="windpack"]
+albedo_texture = ExtResource("snow_color")
+roughness_texture = ExtResource("snow_detail")
+roughness_texture_channel = 3
+normal_enabled = true
+normal_texture = ExtResource("snow_detail")
+normal_scale = 0.65
+uv1_triplanar = true
+uv1_world_triplanar = true
+uv1_scale = Vector3(0.417, 0.417, 0.417)
+texture_filter = 5
+
+[sub_resource type="ShaderMaterial" id="facade"]
+shader = ExtResource("cladding")
+shader_parameter/color_map = ExtResource("wall_color")
+shader_parameter/roughness_map = ExtResource("wall_rough")
+shader_parameter/normal_map = ExtResource("wall_normal")
+shader_parameter/facade_dust = true
+
+[sub_resource type="ShaderMaterial" id="roof"]
+shader = ExtResource("cladding")
+shader_parameter/color_map = ExtResource("roof_color")
+shader_parameter/roughness_map = ExtResource("roof_rough")
+shader_parameter/normal_map = ExtResource("roof_normal")
+shader_parameter/normal_repeat = Vector2(47.272727, 35.151515)
+shader_parameter/normal_offset = Vector2(0, -34.151515)
+shader_parameter/normal_depth = 0.32
+shader_parameter/metalness = 0.13
+shader_parameter/roof_snow = true
+shader_parameter/snow_color = ExtResource("snow_color")
+shader_parameter/snow_detail = ExtResource("snow_detail")
 
 [node name="ArcticBase_ExteriorShell" type="Node3D" unique_id=26408813]
 
 [node name="Model" parent="." unique_id=305290616 instance=ExtResource("shell")]
 
-[node name="Antenna_CentralLattice" parent="Model" index="0" unique_id=1528905323]
+[node name="Antenna_CentralLattice" parent="Model" index="0"]
 layers = 327681
 
-[node name="Antenna_Footings" parent="Model" index="1" unique_id=552310565]
+[node name="Antenna_Footings" parent="Model" index="1"]
 layers = 327681
 
-[node name="Antenna_ScienceMast" parent="Model" index="2" unique_id=1932035797]
+[node name="Antenna_ScienceMast" parent="Model" index="2"]
 layers = 327681
 
-[node name="Arched_Roof_Surface" parent="Model" index="3" unique_id=571007189]
-layers = 327681
-surface_material_override/0 = ExtResource("coating")
-
-[node name="Base_ExteriorShell_Mesh" parent="Model" index="4" unique_id=2070633718]
-layers = 327681
-surface_material_override/0 = ExtResource("coating")
-
-[node name="Entrance_Weather_Hood" parent="Model" index="5" unique_id=1469150122]
-layers = 327681
-surface_material_override/0 = ExtResource("coating")
-
-[node name="Entry_Identification" parent="Model" index="6" unique_id=1324106501]
+[node name="Canopy_Fasteners" parent="Model" index="3"]
 layers = 327681
 
-[node name="Fitted_Entrance_Reveals" parent="Model" index="7" unique_id=689967245]
-layers = 327681
-mesh = ExtResource("extended_reveals")
-surface_material_override/0 = ExtResource("coating")
-
-[node name="Joint_Flashings" parent="Model" index="8" unique_id=113995973]
-layers = 327681
-surface_material_override/0 = ExtResource("coating")
-
-[node name="Panel_Fixings" parent="Model" index="9" unique_id=296468978]
+[node name="Custom_service_lamp_23_8_1_north" parent="Model" index="4"]
 layers = 327681
 
-[node name="Roof_TechnicalEquipment" parent="Model" index="10" unique_id=54054735]
-layers = 327681
-surface_material_override/0 = ExtResource("coating")
-
-[node name="ShellCollisionProxy" parent="Model" index="11" unique_id=1210092160]
-visible = false
-layers = 327681
-cast_shadow = 0
-
-[node name="Snow_Accumulation" parent="Model" index="12" unique_id=2045638154]
+[node name="Custom_service_lamp_23_8_1_south" parent="Model" index="5"]
 layers = 327681
 
-[node name="StandingSeams" parent="Model" index="13" unique_id=216204904]
+[node name="Custom_service_lamp_32_3_1_north" parent="Model" index="6"]
+layers = 327681
+
+[node name="Custom_service_lamp_32_3_1_south" parent="Model" index="7"]
+layers = 327681
+
+[node name="Custom_west_cargo_lamp" parent="Model" index="8"]
+layers = 327681
+
+[node name="Custom_west_pedestrian_lamp" parent="Model" index="9"]
+layers = 327681
+
+[node name="Entrance_Weather_Hood" parent="Model" index="10"]
+layers = 327681
+
+[node name="Facade_Mounting_Hardware" parent="Model" index="11"]
+layers = 327681
+
+[node name="Facade_Service_Fittings" parent="Model" index="12"]
+layers = 327681
+
+[node name="Fitted_Entrance_Reveals" parent="Model" index="13"]
+layers = 327681
+
+[node name="Perimeter_Pipe_Anchors" parent="Model" index="14"]
+layers = 327681
+
+[node name="Polar_Envelope" parent="Model" index="15"]
+layers = 327681
+surface_material_override/3 = SubResource("facade")
+surface_material_override/4 = SubResource("roof")
+
+[node name="Ribs_Flashings_and_Bays" parent="Model" index="16"]
+layers = 327681
+lod_bias = 4.0
+
+[node name="Roof_Wall_Folded_Flashing" parent="Model" index="17"]
+layers = 327681
+
+[node name="West_Entrance_Fixtures" parent="Model" index="18"]
+layers = 327681
+
+[node name="West_Entrance_Identification" parent="Model" index="19"]
 layers = 327681
 
 [node name="ShellBody" type="StaticBody3D" parent="." unique_id=1523369854 groups=["exterior_shell_collision"]]
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="ShellBody" unique_id=87711671]
 shape = ExtResource("collision")
+
+[node name="ExteriorFittings" type="CollisionShape3D" parent="ShellBody"]
+shape = ExtResource("fittings_collision")
+
+[node name="ExteriorLightSpill" type="Node3D" parent="."]
+
+[node name="Custom_service_lamp_minus23_8_minus1" type="SpotLight3D" parent="ExteriorLightSpill"]
+position = Vector3(-22.4385, 3.32, 10.986)
+rotation = Vector3(0, 3.141593, 0)
+light_color = Color(0.87, 0.94, 1, 1)
+light_energy = 1.2720
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.13
+light_specular = 0.34
+light_bake_mode = 0
+light_cull_mask = 65536
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 25.0
+spot_range = 9.000
+spot_attenuation = 1.3
+spot_angle = 72.0
+spot_angle_attenuation = 1.1
+
+[node name="Custom_service_lamp_minus23_8_1" type="SpotLight3D" parent="ExteriorLightSpill"]
+position = Vector3(-22.4385, 3.32, -10.986)
+rotation = Vector3(0, 0, 0)
+light_color = Color(0.87, 0.94, 1, 1)
+light_energy = 1.2720
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.13
+light_specular = 0.34
+light_bake_mode = 0
+light_cull_mask = 65536
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 25.0
+spot_range = 9.000
+spot_attenuation = 1.3
+spot_angle = 72.0
+spot_angle_attenuation = 1.1
+
+[node name="Custom_service_lamp_minus32_3_minus1" type="SpotLight3D" parent="ExteriorLightSpill"]
+position = Vector3(-30.424, 3.32, 10.986)
+rotation = Vector3(0, 3.141593, 0)
+light_color = Color(0.87, 0.94, 1, 1)
+light_energy = 1.2720
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.13
+light_specular = 0.34
+light_bake_mode = 0
+light_cull_mask = 65536
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 25.0
+spot_range = 9.000
+spot_attenuation = 1.3
+spot_angle = 72.0
+spot_angle_attenuation = 1.1
+
+[node name="Custom_service_lamp_minus32_3_1" type="SpotLight3D" parent="ExteriorLightSpill"]
+position = Vector3(-30.424, 3.32, -10.986)
+rotation = Vector3(0, 0, 0)
+light_color = Color(0.87, 0.94, 1, 1)
+light_energy = 1.2720
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.13
+light_specular = 0.34
+light_bake_mode = 0
+light_cull_mask = 65536
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 25.0
+spot_range = 9.000
+spot_attenuation = 1.3
+spot_angle = 72.0
+spot_angle_attenuation = 1.1
+
+[node name="Custom_west_cargo_lamp" type="SpotLight3D" parent="ExteriorLightSpill" groups=["blizzard_approach_lights"]]
+position = Vector3(-38.936, 3.68, -6.42)
+rotation = Vector3(0, 1.570796, 0)
+light_color = Color(1, 0.79, 0.53, 1)
+light_energy = 1.5600
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.13
+light_specular = 0.34
+light_bake_mode = 0
+light_cull_mask = 65536
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 25.0
+spot_range = 9.000
+spot_attenuation = 1.3
+spot_angle = 72.0
+spot_angle_attenuation = 1.1
+metadata/blizzard_radius = 0.68
+
+[node name="Custom_west_pedestrian_lamp" type="SpotLight3D" parent="ExteriorLightSpill" groups=["blizzard_approach_lights"]]
+position = Vector3(-38.936, 3.68, 5.03)
+rotation = Vector3(0, 1.570796, 0)
+light_color = Color(1, 0.79, 0.53, 1)
+light_energy = 1.2320
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.13
+light_specular = 0.34
+light_bake_mode = 0
+light_cull_mask = 65536
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 25.0
+spot_range = 9.000
+spot_attenuation = 1.3
+spot_angle = 72.0
+spot_angle_attenuation = 1.1
+metadata/blizzard_radius = 0.61
+
+[node name="Window_facade_minus1_bay_0" type="SpotLight3D" parent="ExteriorLightSpill"]
+position = Vector3(16.1954, 3.25, 10.882)
+rotation = Vector3(0, -3.141593, 0)
+light_color = Color(1, 0.72, 0.45, 1)
+light_energy = 0.7162
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.05
+light_specular = 0.22
+light_bake_mode = 0
+light_cull_mask = 65536
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 25.0
+spot_range = 6.756
+spot_attenuation = 1.3
+spot_angle = 67.0
+spot_angle_attenuation = 1.1
+
+[node name="Window_facade_minus1_bay_1" type="SpotLight3D" parent="ExteriorLightSpill"]
+position = Vector3(22.15, 3.25, 10.882)
+rotation = Vector3(0, -3.141593, 0)
+light_color = Color(1, 0.72, 0.45, 1)
+light_energy = 0.9646
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.05
+light_specular = 0.22
+light_bake_mode = 0
+light_cull_mask = 65536
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 25.0
+spot_range = 7.743
+spot_attenuation = 1.3
+spot_angle = 67.0
+spot_angle_attenuation = 1.1
+
+[node name="Window_facade_minus1_bay_2" type="SpotLight3D" parent="ExteriorLightSpill"]
+position = Vector3(29.95, 3.25, 10.882)
+rotation = Vector3(0, -3.141593, 0)
+light_color = Color(1, 0.72, 0.45, 1)
+light_energy = 0.9646
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.05
+light_specular = 0.22
+light_bake_mode = 0
+light_cull_mask = 65536
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 25.0
+spot_range = 7.743
+spot_attenuation = 1.3
+spot_angle = 67.0
+spot_angle_attenuation = 1.1
+
+[node name="Window_facade_minus2_bay_minus1" type="SpotLight3D" parent="ExteriorLightSpill"]
+position = Vector3(-12.9752, 4.54, 12.9444)
+rotation = Vector3(0, 2.356195, 0)
+light_color = Color(1, 0.68, 0.4, 1)
+light_energy = 1.6146
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.05
+light_specular = 0.22
+light_bake_mode = 0
+light_cull_mask = 65536
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 25.0
+spot_range = 9.003
+spot_attenuation = 1.3
+spot_angle = 67.0
+spot_angle_attenuation = 1.1
+
+[node name="Window_facade_minus2_bay_1" type="SpotLight3D" parent="ExteriorLightSpill"]
+position = Vector3(-12.9752, 4.54, -12.9444)
+rotation = Vector3(0, 0.7853982, 0)
+light_color = Color(1, 0.68, 0.4, 1)
+light_energy = 1.6146
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.05
+light_specular = 0.22
+light_bake_mode = 0
+light_cull_mask = 65536
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 25.0
+spot_range = 9.003
+spot_attenuation = 1.3
+spot_angle = 67.0
+spot_angle_attenuation = 1.1
+
+[node name="Window_facade_0_bay_0_1" type="SpotLight3D" parent="ExteriorLightSpill"]
+position = Vector3(36.232, 3.215, 3.16)
+rotation = Vector3(0, -1.570796, 0)
+light_color = Color(1, 0.74, 0.49, 1)
+light_energy = 1.0725
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.05
+light_specular = 0.22
+light_bake_mode = 0
+light_cull_mask = 65536
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 25.0
+spot_range = 11.000
+spot_attenuation = 1.3
+spot_angle = 67.0
+spot_angle_attenuation = 1.1
+
+[node name="Window_facade_0_bay_0_2" type="SpotLight3D" parent="ExteriorLightSpill"]
+position = Vector3(36.232, 3.215, -0.0400002)
+rotation = Vector3(0, -1.570796, 0)
+light_color = Color(1, 0.74, 0.49, 1)
+light_energy = 1.0725
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.05
+light_specular = 0.22
+light_bake_mode = 0
+light_cull_mask = 65536
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 25.0
+spot_range = 11.000
+spot_attenuation = 1.3
+spot_angle = 67.0
+spot_angle_attenuation = 1.1
+
+[node name="Window_facade_0_bay_0_3" type="SpotLight3D" parent="ExteriorLightSpill"]
+position = Vector3(36.232, 3.215, -3.24)
+rotation = Vector3(0, -1.570796, 0)
+light_color = Color(1, 0.74, 0.49, 1)
+light_energy = 1.0725
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.05
+light_specular = 0.22
+light_bake_mode = 0
+light_cull_mask = 65536
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 25.0
+spot_range = 11.000
+spot_attenuation = 1.3
+spot_angle = 67.0
+spot_angle_attenuation = 1.1
+
+[node name="Window_facade_1_bay_0" type="SpotLight3D" parent="ExteriorLightSpill"]
+position = Vector3(16.1954, 3.25, -10.882)
+rotation = Vector3(0, 0, 0)
+light_color = Color(1, 0.72, 0.45, 1)
+light_energy = 0.7162
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.05
+light_specular = 0.22
+light_bake_mode = 0
+light_cull_mask = 65536
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 25.0
+spot_range = 6.756
+spot_attenuation = 1.3
+spot_angle = 67.0
+spot_angle_attenuation = 1.1
+
+[node name="Window_facade_1_bay_1" type="SpotLight3D" parent="ExteriorLightSpill"]
+position = Vector3(22.15, 3.25, -10.882)
+rotation = Vector3(0, 0, 0)
+light_color = Color(1, 0.72, 0.45, 1)
+light_energy = 0.9646
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.05
+light_specular = 0.22
+light_bake_mode = 0
+light_cull_mask = 65536
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 25.0
+spot_range = 7.743
+spot_attenuation = 1.3
+spot_angle = 67.0
+spot_angle_attenuation = 1.1
+
+[node name="Window_facade_1_bay_2" type="SpotLight3D" parent="ExteriorLightSpill"]
+position = Vector3(29.95, 3.25, -10.882)
+rotation = Vector3(0, 0, 0)
+light_color = Color(1, 0.72, 0.45, 1)
+light_energy = 0.9646
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.05
+light_specular = 0.22
+light_bake_mode = 0
+light_cull_mask = 65536
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 25.0
+spot_range = 7.743
+spot_attenuation = 1.3
+spot_angle = 67.0
+spot_angle_attenuation = 1.1
+
+[node name="Window_facade_2_bay_minus1" type="SpotLight3D" parent="ExteriorLightSpill"]
+position = Vector3(12.9752, 4.54, 12.9444)
+rotation = Vector3(0, -2.356195, 0)
+light_color = Color(1, 0.68, 0.4, 1)
+light_energy = 1.6146
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.05
+light_specular = 0.22
+light_bake_mode = 0
+light_cull_mask = 65536
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 25.0
+spot_range = 9.003
+spot_attenuation = 1.3
+spot_angle = 67.0
+spot_angle_attenuation = 1.1
+
+[node name="Window_facade_2_bay_1" type="SpotLight3D" parent="ExteriorLightSpill"]
+position = Vector3(12.9752, 4.54, -12.9444)
+rotation = Vector3(0, -0.7853982, 0)
+light_color = Color(1, 0.68, 0.4, 1)
+light_energy = 1.6146
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.05
+light_specular = 0.22
+light_bake_mode = 0
+light_cull_mask = 65536
+distance_fade_enabled = true
+distance_fade_begin = 45.0
+distance_fade_length = 25.0
+spot_range = 9.003
+spot_attenuation = 1.3
+spot_angle = 67.0
+spot_angle_attenuation = 1.1
+
+[node name="RoofSeamWindpack" type="MeshInstance3D" parent="."]
+mesh = ExtResource("roof_snow")
+material_override = SubResource("windpack")
+
+[node name="ExteriorServiceDressing" parent="." instance=ExtResource("service_dressing")]
 
 [editable path="Model"]

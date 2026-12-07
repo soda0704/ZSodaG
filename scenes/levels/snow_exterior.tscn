@@ -22,6 +22,12 @@
 [ext_resource type="Texture2D" path="res://assets/environments/snow/snow006/runtime_normal_rough.res" id="entry_snow_normal_rough"]
 
 [ext_resource type="Texture2D" path="res://assets/environments/snow/snow006/runtime_height.res" id="entry_snow_height"]
+[ext_resource type="Texture2D" path="res://assets/environments/snow/route/snow_03_albedo_height.res" id="route_03_color"]
+[ext_resource type="Texture2D" path="res://assets/environments/snow/route/snow_03_normal_roughness.res" id="route_03_detail"]
+[ext_resource type="Texture2D" path="res://assets/environments/snow/route/snow_05_albedo_height.res" id="route_05_color"]
+[ext_resource type="Texture2D" path="res://assets/environments/snow/route/snow_05_normal_roughness.res" id="route_05_detail"]
+[ext_resource type="Texture2D" path="res://assets/environments/snow/route/approach_mask.res" id="route_approach_mask"]
+[ext_resource type="Texture2D" path="res://assets/environments/snow/route/entry_depth.res" id="entry_depth"]
 [ext_resource type="Texture2D" path="res://assets/environments/snow/interactive_snow_depth.res" id="interactive_snow_depth"]
 
 [ext_resource type="Texture2D" path="res://assets/environments/snow/ice004/ice004_color.jpg" id="polar_color"]
@@ -69,10 +75,17 @@ _shader_parameters = {
 &"entry_snow_normal_rough": ExtResource("entry_snow_normal_rough"),
 &"entry_snow_enabled": true,
 &"entry_snow_height": ExtResource("entry_snow_height"),
+&"entry_snow_depth": ExtResource("entry_depth"),
 &"interactive_snow_depth": ExtResource("interactive_snow_depth"),
 &"entry_snow_tile_size": 2.4,
 &"entry_snow_relief_metres": 0.03,
 &"entry_snow_normal_strength": 1.0,
+&"route_snow_polyhaven": true,
+&"route_snow_mask": ExtResource("route_approach_mask"),
+&"route_snow_03_albedo_height": ExtResource("route_03_color"),
+&"route_snow_03_normal_roughness": ExtResource("route_03_detail"),
+&"route_snow_05_albedo_height": ExtResource("route_05_color"),
+&"route_snow_05_normal_roughness": ExtResource("route_05_detail"),
 &"flat_terrain_normals": null,
 &"macro_variation1": null,
 &"macro_variation2": null,

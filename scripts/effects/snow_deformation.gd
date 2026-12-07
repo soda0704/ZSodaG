@@ -2,6 +2,7 @@ extends RefCounted
 ## World-space contact masks. Each tile is allocated only when a foot reaches it.
 
 const TILE_METRES := 16.0
+const SnowRouteLayout := preload("res://scripts/effects/snow_route_layout.gd")
 const SnowDriftProfile := preload("res://scripts/effects/snow_drift_profile.gd")
 const RESOLUTION := 192
 const TILE_COUNT := 12
@@ -40,13 +41,11 @@ func push_snow(from: Vector3, to: Vector3, timestamp: float, width: float = 0.58
 	var direction := (finish - start).normalized()
 	for sample in range(1, ceili(start.distance_to(finish) / 0.16) + 1):
 		var point := start.move_toward(finish, sample * 0.16)
-		if packed_at(point) < 0.45:
+		if packed_at(point) < 0.45 or SnowDriftProfile.entry_depth(point) > 0.022:
 			_stamp(point, direction, width)
 
 static func packed_at(point: Vector2) -> float:
-	var x := SnowDriftProfile.route_x_at(point.y)
-	var ends := smoothstep(1.0, 3.0, point.y) * (1.0 - smoothstep(94.0, 98.0, point.y))
-	return ends * (1.0 - smoothstep(0.66, 1.85, absf(point.x - x) * 0.72))
+	return SnowRouteLayout.sample(point).x
 
 func _tile(key: Vector2i) -> int:
 	var slot := _keys.find(key)

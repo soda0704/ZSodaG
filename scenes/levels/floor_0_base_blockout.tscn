@@ -52,7 +52,6 @@
 [ext_resource type="PackedScene" path="res://scenes/objects/effects/acoustic_portal.tscn" id="acoustic_portal"]
 [ext_resource type="PackedScene" uid="uid://c01lmao8jt0ry" path="res://scenes/objects/base/medical_fuse_tray.tscn" id="backup_fuse_tray"]
 [ext_resource type="PackedScene" path="res://scenes/objects/base/elevator_backup_power.tscn" id="backup_power"]
-[ext_resource type="PackedScene" uid="uid://iyqsurd2wkm6" path="res://scenes/art/base/west/elevator_backup_solar_panel.tscn" id="backup_solar"]
 [ext_resource type="PackedScene" path="res://scenes/art/blood/level_0_blood.tscn" id="blood_dressing"]
 [ext_resource type="PackedScene" uid="uid://ojj5yvkr85ou" path="res://scenes/art/base/exterior/arctic_base_exterior_shell.tscn" id="exterior_shell"]
 [ext_resource type="Script" uid="uid://cqaegnyjuiavi" path="res://scripts/gameplay/base/generator_fault_discovery.gd" id="generator_discovery"]
@@ -360,13 +359,16 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.001253, 0, -18.004822)
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 0.0012532473, 0, -22.392788)
 
 [node name="GarageWindPassage" parent="Doors" unique_id=1537030574 instance=ExtResource("acoustic_portal")]
-transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -38.003, 0, -2.5)
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -38.003, 0, -2.5)
 door_path = NodePath("../West_Vehicle_Exterior_Gate_Visual_Prototype")
 
-[node name="PedestrianWindPassage" parent="Doors" unique_id=608847366 instance=ExtResource("acoustic_portal")]
-transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -38.003, 0, 3)
+[node name="PedestrianWindPassage" parent="Doors" unique_id=608847366 groups=["pedestrian_weather_portal"] instance=ExtResource("acoustic_portal")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -38.003, 0, 3)
 door_path = NodePath("../West_Pedestrian_Exterior_Door_Visual_Prototype")
 door_manager_path = NodePath("../AutomaticDoors")
+wind_volume_db = -16.0
+gust_boost_db = 5.2
+fade_seconds = 0.19
 
 [node name="CollisionShape3D" parent="Doors/PedestrianWindPassage/Passage" index="0"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
@@ -374,6 +376,8 @@ shape = SubResource("Shape_acoustic_pedestrian")
 
 [node name="Wind" parent="Doors/PedestrianWindPassage" index="1"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.7, 0)
+unit_size = 1.8
+max_distance = 8.5
 
 [node name="Gameplay" type="Node3D" parent="." unique_id=1475033882]
 editor_description = "Реальные интерактивные объекты уровня без промежуточных socket-маркеров."
@@ -464,17 +468,11 @@ editor_description = "Визуальные сцены западной вход�
 
 [node name="WestEntranceShellArt" parent="West_Entrance/Art" unique_id=1803274328 instance=ExtResource("31_west_entrance_shell_art")]
 
-[node name="ElevatorBackupSolarPanel" parent="West_Entrance/Art" unique_id=1302269298 instance=ExtResource("backup_solar")]
-transform = Transform3D(-1.6292068e-07, 0, -1, 0.079828344, 0.99680865, -1.3005687e-08, 0.99680865, -0.079828344, -1.6240074e-07, -39.527596, 0.4175081, 6.959621)
-
 [node name="GarageArt" parent="West_Entrance/Art" unique_id=319194270 instance=ExtResource("32_garage_art")]
 
 [node name="EquipmentRoomArt" parent="West_Entrance/Art" unique_id=1431767729 instance=ExtResource("33_equipment_room_art")]
 
 [node name="DecontaminationArt" parent="West_Entrance/Art" unique_id=1607878977 instance=ExtResource("34_decontamination_art")]
-
-[node name="ElevatorBackupSolarPanel2" parent="West_Entrance/Art" unique_id=199684900 instance=ExtResource("backup_solar")]
-transform = Transform3D(-1.6292068e-07, -8.869097e-16, -1, 0.03661924, 0.9993293, -5.966031e-09, 0.9993293, -0.03661924, -1.6281142e-07, -39.527596, 0.32615706, 5.222775)
 
 [node name="West_Connector" type="Node3D" parent="West_Entrance" unique_id=1733653085]
 

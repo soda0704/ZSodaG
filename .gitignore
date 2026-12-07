@@ -13,6 +13,10 @@ export.cfg
 .idea/
 __pycache__/
 
+# Blender save backups and generated import sidecars for design documents.
+/blender/**/*.blend[0-9]
+/docs/**/*.import
+
 # Project-local editor copy used to isolate GodotSteam's Steamworks DLL.
 tools/.local/
 /NorthernLab.lnk

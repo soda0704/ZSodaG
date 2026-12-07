@@ -66,7 +66,7 @@ func run() -> void:
 	for box:CSGBox3D in base.find_children("*","CSGBox3D",true,false):
 		if "Light" in box.name or "Lamp" in box.name or "Fixture" in box.name:boxes.append(str(box.name))
 	check(boxes.is_empty(),"CSG lamp placeholder boxes are absent from the assembled game level")
-	check(lighting.get_node("Standard").get_child_count()==143 and lighting.get_node("Emergency").get_child_count()==121,"all 143 standard and 121 emergency sources are present in the rebuilt layout")
+	check(lighting.get_node("Standard").get_child_count()==144 and lighting.get_node("Emergency").get_child_count()==121,"all 144 standard and 121 emergency sources are present in the rebuilt layout")
 	actor.teleport_authoritative(Vector3(-5,0.1,0),0)
 	acoustics.update_listener(actor.camera.global_position,.1,true)
 	check(presence.listener_inside(),"actual listener in the hub is inside the authored base regions")

@@ -15,6 +15,7 @@ uniform float shutter_speed : hint_range(0.0001, 4.0, 0.0001) = 0.004;
 uniform float set_ev : hint_range(-5.0, 5.0, 0.001) = 0.0;
 group_uniforms Exposure;
 uniform float base_ev = 17.621;
+uniform float vestibule_adaptation = 0.0;
 
 group_uniforms MotionBlur;
 uniform bool motion_blur_enabled = false;
@@ -118,6 +119,9 @@ void fragment() {
 	float scene_ev = set_ev + base_ev + log2(light_gathering * iso / 100.0);
 	float exposure_multiplier = pow(2.0, scene_ev - 12.0);
 	pixel_color.rgb *= exposure_multiplier;
+	float scene_light = dot(pixel_color.rgb, vec3(0.2126, 0.7152, 0.0722));
+	float adapted_tones = smoothstep(0.002, 0.055, scene_light) * (1.0 - smoothstep(0.13, 0.52, scene_light));
+	pixel_color.rgb *= 1.0 + 0.28 * vestibule_adaptation * adapted_tones;
 	vec3 bounded = clamp(pixel_color.rgb, 0.0, 1.0);
 	pixel_color.rgb = mix(pixel_color.rgb, bounded * bounded * (3.0 - 2.0 * bounded), response_curve);
 	float luminance = dot(pixel_color.rgb, vec3(0.2126, 0.7152, 0.0722));

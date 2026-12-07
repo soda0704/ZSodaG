@@ -16,6 +16,8 @@ var _cooldown := 0.12
 var _direction := Vector2.ZERO
 var _radial := 0.0
 var _lens_amount := 1.0
+var _vestibule_portal: AcousticPortal
+var _vestibule_adaptation := 0.0
 
 func _ready() -> void:
 	get_viewport().size_changed.connect(_sync_resolution)
@@ -74,6 +76,7 @@ func _process(delta: float) -> void:
 	var look_active: bool = visible and not reading and not player.is_bunk_busy() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not get_node("/root/GameMenu").is_menu_open()
 	_lens_amount = move_toward(_lens_amount, 0.0 if reading else 1.0, delta * 8.0)
 	effect_material.set_shader_parameter("lens_amount", _lens_amount)
+	_update_vestibule_adaptation(delta, visible and not reading)
 	if not look_active or not motion_blur_enabled or motion_blur_strength <= 0.0 or delta <= 0.0 or delta > 0.15:
 		reset_motion_history(false)
 		return
@@ -103,6 +106,22 @@ func _process(delta: float) -> void:
 	effect_material.set_shader_parameter("blur_direction", _direction)
 	effect_material.set_shader_parameter("radial_blur", _radial)
 	effect_material.set_shader_parameter("motion_blur_enabled", _direction.length() + absf(_radial) > 0.00002)
+
+func _update_vestibule_adaptation(delta: float, active: bool) -> void:
+	var target := 0.0
+	if active:
+		if not is_instance_valid(_vestibule_portal):
+			_vestibule_portal = get_tree().get_first_node_in_group("pedestrian_weather_portal") as AcousticPortal
+		if is_instance_valid(_vestibule_portal):
+			var local := _vestibule_portal.to_local(camera.get_global_transform_interpolated().origin)
+			if local.y > 0.35 and local.y < 3.0:
+				var depth := smoothstep(0.06, 0.92, local.z) * (1.0 - smoothstep(2.4, 4.0, local.z))
+				var width := 1.0 - smoothstep(1.75, 2.8, absf(local.x))
+				var toward_snow := maxf(camera.global_basis.z.dot(_vestibule_portal.global_basis.z.normalized()), 0.0)
+				target = depth * width * (1.0 - 0.75 * toward_snow * _vestibule_portal.openness())
+	var speed := 1.65 if target > _vestibule_adaptation else 4.2
+	_vestibule_adaptation = lerpf(_vestibule_adaptation, target, 1.0 - exp(-speed * delta))
+	effect_material.set_shader_parameter("vestibule_adaptation", _vestibule_adaptation)
 
 func _update_visibility() -> void:
 	visible = effect_enabled and player.is_local_player() and camera.is_current()

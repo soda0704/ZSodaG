@@ -1,5 +1,22 @@
 extends SceneTree
 const OUTPUT:="res://scenes/art/environment/polar_location_details.tscn"
+const SnowRouteLayout := preload("res://scripts/effects/snow_route_layout.gd")
+
+static func service_route_posts() -> Array[Vector2]:
+	var posts: Array[Vector2] = []
+	# Each pair is route Z and perpendicular clearance outside the packed shoulder.
+	var approach := [Vector2(88.0, 2.7), Vector2(75.0, 2.45), Vector2(63.0, 2.7), Vector2(51.0, 2.8),
+		Vector2(39.0, 2.57), Vector2(27.0, 2.61), Vector2(17.0, 2.82), Vector2(8.0, 2.68)]
+	for point: Vector2 in approach:
+		var z := point.x
+		var slope := (SnowRouteLayout.center_x(z + 0.1) - SnowRouteLayout.center_x(z - 0.1)) / 0.2
+		posts.append(Vector2(SnowRouteLayout.center_x(z) - point.y * sqrt(1.0 + slope * slope), z))
+	# Preserve the indices of existing markers along the separate lowland route.
+	posts.insert(4, Vector2(-64, -61))
+	posts.insert(5, Vector2(-38, -126))
+	posts.insert(6, Vector2(-11, -161))
+	return posts
+
 func _initialize():run.call_deferred()
 func save_scene(node:Node,path:String):
 	var packed:=PackedScene.new();assert(packed.pack(node)==OK);assert(ResourceSaver.save(packed,path)==OK)
@@ -59,7 +76,7 @@ func run():
 	var paint:=StandardMaterial3D.new();paint.albedo_color=Color(.45,.32,.10);paint.metallic=.35;paint.roughness=.65
 	var band:=CylinderMesh.new();band.top_radius=.046;band.bottom_radius=.046;band.height=.12;band.radial_segments=8
 	var reflector:=StandardMaterial3D.new();reflector.albedo_color=Color(.73,.71,.55);reflector.roughness=.55
-	var posts:=[Vector2(-96,81),Vector2(-83,57),Vector2(-61,28),Vector2(-53,9),Vector2(-64,-61),Vector2(-38,-126),Vector2(-11,-161)]
+	var posts := service_route_posts()
 	for i in posts.size():
 		var p:Vector2=posts[i];var pole_node:=MeshInstance3D.new();pole_node.name="RouteStake_%02d"%i;pole_node.mesh=pole;pole_node.material_override=paint
 		pole_node.position=Vector3(p.x,data.get_height(Vector3(p.x,0,p.y))+.55,p.y);pole_node.visibility_range_end=140

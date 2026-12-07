@@ -47,6 +47,11 @@ var _applied_display: Dictionary = {}
 var _quitting := false
 
 func _ready() -> void:
+	var startup_check := "--startup-check" in OS.get_cmdline_user_args()
+	if startup_check:
+		# Menu setup can migrate a legacy save before calibration is shown.
+		ProjectSettings.set_setting(ExpeditionSaveStore.ROOT_SETTING, "user://startup_check_%d/slots" % OS.get_process_id())
+		ProjectSettings.set_setting(ExpeditionSaveStore.LEGACY_PATHS_SETTING, {})
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().auto_accept_quit = false
 	ensure_music_bus()
@@ -87,7 +92,7 @@ func _ready() -> void:
 	show_view(MenuView.MAIN)
 	_fit_view_panels()
 	menu_root.hide()
-	if "--startup-check" in OS.get_cmdline_user_args():
+	if startup_check:
 		_run_startup_check.call_deferred()
 
 func _fit_view_panels() -> void:

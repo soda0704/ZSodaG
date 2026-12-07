@@ -5,6 +5,7 @@ var failures := 0
 var output := "res://tools/.local/snow-material-review/captures/"
 var actor: GamePlayer
 const SnowDriftProfile := preload("res://scripts/effects/snow_drift_profile.gd")
+const SnowRouteLayout := preload("res://scripts/effects/snow_route_layout.gd")
 
 func _initialize() -> void:
 	var prefix := "user://entry_snow_%d" % OS.get_process_id()
@@ -45,6 +46,38 @@ func ground_luminance(image: Image) -> float:
 		for x in range(650,1050,4): value += image.get_pixel(x,y).get_luminance()
 	return value / 4500.0
 
+func check_garage_snow_lighting(base: Node3D) -> void:
+	var gate = base.get_node("Floor_0_Base_Blockout/Doors/West_Vehicle_Exterior_Gate_Visual_Prototype")
+	gate.set_physics_process(false)
+	gate.progress = 0.0
+	gate._apply_pose(true)
+	var lighting := base.get_node("WorldLighting") as WorldLighting
+	actor.get_node("PlayerUI").hide()
+	actor.body_animator.hide()
+	lighting.set_process(false)
+	for lamp: Light3D in base.find_children("*", "Light3D", true, false): lamp.hide()
+	actor.teleport_authoritative(Vector3(-32.8, 0.04, -3.0))
+	await physics_frame
+	actor.camera.look_at(Vector3(-36.0, 0.08, -6.5))
+	var dark := ground_luminance(await shot("garage-snow-dark"))
+	check(dark < 0.008, "a closed garage has no sky illumination on the snow (%s)" % dark)
+	actor.flashlight.beam.show()
+	var lit := ground_luminance(await shot("garage-snow-flashlight"))
+	check(lit > dark + 0.09, "the flashlight reveals the same garage snow (%s)" % lit)
+	actor.flashlight.beam.hide()
+	actor.teleport_authoritative(Vector3(-35.55, 0.04, -2.5))
+	await physics_frame
+	actor.camera.look_at(Vector3(-37.1, 0.08, -2.5))
+	var closed := ground_luminance(await shot("garage-snow-gate-closed"))
+	gate.progress = 1.0
+	gate._apply_pose(true)
+	var opened := ground_luminance(await shot("garage-snow-gate-open"))
+	check(opened > closed + 0.045, "opening the actual gate lets sky light reach the inner apron (%s, %s)" % [closed, opened])
+	actor.teleport_authoritative(Vector3(-43.0, 0.08, -2.5))
+	await physics_frame
+	actor.camera.look_at(Vector3(-48.0, 0.0, -2.5))
+	check(ground_luminance(await shot("apron-snow-sky")) > 0.15, "outdoor snow retains sky illumination")
+
 func run() -> void:
 	if DisplayServer.get_name() == "headless": quit(2); return
 	var snow_profile := SnowDriftProfile.new()
@@ -53,7 +86,7 @@ func run() -> void:
 		route_clear = route_clear and snow_profile.depth_for_walking(Vector2(SnowDriftProfile.route_x_at(z), z)) < 0.025
 	check(route_clear, "the packed route has no deep loose accumulations")
 	var clear_sites := true
-	for point in [Vector2(-38.8, 3), Vector2(-125, 95), Vector2(0, -180), Vector2(-110, -105), Vector2(105, 95), Vector2(-215, 90)]:
+	for point in [Vector2(-38.1, 3), Vector2(-125, 95), Vector2(0, -180), Vector2(-110, -105), Vector2(105, 95), Vector2(-215, 90)]:
 		clear_sites = clear_sites and snow_profile.depth_for_walking(point) < 0.025
 	check(clear_sites, "vestibule, landing pad, tower and ice basin centers stay clear of loose drifts")
 	var base_wake := snow_profile.depth_for_walking(Vector2(64, 27))
@@ -75,6 +108,18 @@ func run() -> void:
 	var exterior = base.get_node("SnowExterior")
 	var terrain = exterior.get_node("Terrain3D")
 	var material = terrain.material
+	var route_mask := material.get_shader_param("route_snow_mask") as Texture2D
+	check(route_mask != null and route_mask.get_width() == 576, "terrain has the baked route and garage layout")
+	check(SnowRouteLayout.sample(Vector2(-38.7, 3.0)).x > 0.9
+		and SnowRouteLayout.sample(Vector2(-39.25, 4.15)).x > 0.9
+		and SnowRouteLayout.sample(Vector2(-39.25, -8.0)).x > 0.9
+		and SnowRouteLayout.sample(Vector2(-39.25, 8.0)).x > 0.9
+		and SnowRouteLayout.sample(Vector2(-37.9, 3.0)).x < 0.02,
+		"packed snow spans both facade ends and stops at the vestibule threshold")
+	check(SnowRouteLayout.sample(Vector2(-42.0, -4.7)).x > 0.8
+		and SnowRouteLayout.sample(Vector2(-38.65, -2.5)).x > 0.9
+		and SnowRouteLayout.sample(Vector2(-32.0, -2.5)).x > 0.9,
+		"compacted snow covers the garage approach and reaches the garage threshold")
 	var weather = exterior.get_node("Blizzard")
 	weather.enabled = false
 	check(terrain.data.get_region_locations().size() == 48, "all 48 terrain regions retained")
@@ -205,19 +250,73 @@ func run() -> void:
 		check(int(material.get_shader_param("snow_tile_count")) == 0, "old deformation tiles expire and release their shader slots")
 		for mark in tracks._marks: mark.node.show()
 		tracks._actors.clear()
+	# Both doorways should use the terrain receiver and write the deformation atlas
+	# even where the route material reports packed snow.
+	for lane: float in [-2.5, 3.0]:
+		var start := Vector3(-39.25, 0, lane)
+		var end := Vector3(-41.20, 0, lane)
+		start.y = terrain.data.get_height(start) + 0.04
+		end.y = terrain.data.get_height(end) + 0.04
+		check(SnowDriftProfile.entry_depth(Vector2(start.x, lane)) > 0.022, "shallow settled snow reaches entrance lane %.1f" % lane)
+		tracks._actors.clear()
+		actor.global_position = start
+		await physics_frame
+		tracks._sample(actor, false)
+		var before_count: int = tracks._marks.size()
+		actor.global_position = end
+		await physics_frame
+		tracks._sample(actor, false)
+		check(tracks._marks.size() == before_count + 1, "walking leaves a boot decal at entrance lane %.1f" % lane)
+		var atlas: Image = tracks._snow_deformation._atlas
+		var cell := Vector2i(floori(end.x / 16.0), floori(lane / 16.0))
+		var slot: int = tracks._snow_deformation._keys.find(cell)
+		var texel := Vector2i((Vector2(end.x + 0.18, lane) - Vector2(cell) * 16.0) * 12.0)
+		var compressed: bool = slot >= 0 and atlas.get_pixelv(tracks._snow_deformation._atlas_origin(slot) + texel).r > 0.5
+		check(compressed, "foot traffic compresses packed snow at entrance lane %.1f" % lane)
+	tracks._snow_deformation.flush(material, tracks._clock)
+	tracks._actors.clear()
+	# A disconnected corner cap used to cast a straight edge shadow and receive
+	# a second footprint over the same terrain. Ridges and toes now share a receiver.
+	for side: Vector2 in [Vector2(-1, -1), Vector2(-1, 1), Vector2(1, -1), Vector2(1, 1)]:
+		var hillside := true
+		var previous_height := INF
+		for distance in range(14, 26):
+			var sample := Vector3(side.x * distance, 0, side.y * distance)
+			var height: float = terrain.data.get_height(sample)
+			var probe := PhysicsRayQueryParameters3D.create(sample + Vector3.UP * 5.0, sample - Vector3.UP * 2.0, 1, [actor.get_rid()])
+			var hit := actor.get_world_3d().direct_space_state.intersect_ray(probe)
+			hillside = hillside and is_finite(height) and hit.get("collider") == terrain
+			if hit.get("collider") != terrain or (not hit.is_empty() and absf(Vector3(hit.position).y - height) >= 0.06) or (is_finite(previous_height) and absf(height - previous_height) >= 0.8):
+				print("CORNER SAMPLE ", sample, " height=", height, " previous=", previous_height, " hit=", hit)
+			if not hit.is_empty():
+				hillside = hillside and absf(Vector3(hit.position).y - height) < 0.06
+			if is_finite(previous_height):
+				hillside = hillside and absf(height - previous_height) < 0.8
+			previous_height = height
+		check(hillside, "corner %s has continuous terrain and matching ground collision through its toe" % side)
+		var ridge: float = terrain.data.get_height(Vector3(side.x * 14, 0, side.y * 14))
+		var inside: float = terrain.data.get_height(Vector3(side.x * 12, 0, side.y * 12))
+		check(ridge > 2.15 and ridge < 3.55 and inside < 0.1,
+			"corner %s retains its height without pushing snow through the interior floor" % side)
+		var foot := Vector3(side.x * 18, 0, side.y * 18)
+		foot.y = terrain.data.get_height(foot) + 0.04
+		var before_count: int = tracks._marks.size()
+		tracks._stamp(tracks.footprint_scene, foot, Vector3.FORWARD, actor)
+		check(tracks._marks.size() == before_count + 1, "one terrain foot contact at corner %s" % side)
 	var count_before: int = tracks._marks.size()
 	for step in 11:
-		var foot := Vector3(-51.0 - step * 0.7, 0, 7)
+		var foot := Vector3(-39.5 - step * 0.7, 0, -2.5)
 		foot.y = terrain.data.get_height(foot) + 0.04
 		actor.global_position = foot; actor.rotation.y = PI * 0.5
 		await physics_frame
 		tracks._sample(actor, false)
 	check(tracks._marks.size() >= count_before + 9, "walking contacts produce alternating boot marks on actual Terrain3D")
 	var boot: Decal = tracks._marks[-1].node
+	check(boot.texture_albedo != (tracks._marks[-2].node as Decal).texture_albedo, "left and right boots use distinct tread maps")
 	check(boot.texture_normal != null and boot.texture_orm != null, "boot impressions have relief and roughness maps")
-	at = Vector3(-55,0,10); at.y = terrain.data.get_height(at) + 0.04
+	at = Vector3(-43.5,0,0.5); at.y = terrain.data.get_height(at) + 0.04
 	actor.teleport_authoritative(at,0)
-	actor.head.look_at(Vector3(-55,terrain.data.get_height(Vector3(-55,0,7)),7))
+	actor.head.look_at(Vector3(-43.5,terrain.data.get_height(Vector3(-43.5,0,-2.5)),-2.5))
 	after = await shot("bootprints-day")
 	for mark in tracks._marks: mark.node.visible = false
 	before = await shot("bootprints-hidden")
@@ -276,9 +375,8 @@ func run() -> void:
 	var continuous_route := true
 	var old_height := NAN
 	for index in 93:
-		var t := index / 92.0
-		var x := lerpf(-38.8, -94.0, t) - sin(t * TAU) * 7.5 + sin(t * TAU * 2.0) * 2.1
-		var marker := Vector3(x, 0.0, lerpf(3.0, 95.0, t))
+		var z := float(index + 3)
+		var marker := Vector3(SnowDriftProfile.route_x_at(z), 0.0, z)
 		var height := terrain.data.get_height(marker) as float
 		continuous_route = continuous_route and is_finite(height)
 		if is_finite(old_height):
@@ -295,6 +393,7 @@ func run() -> void:
 	actor.teleport_authoritative(at, 0)
 	actor.head.look_at(Vector3(43, terrain.data.get_height(Vector3(43, 0, 17)) + 0.7, 17))
 	await shot("snow-leeward-base")
+	await check_garage_snow_lighting(base)
 	actor = null; current_scene = null; base.queue_free()
 	for frame in 4: await process_frame
 	print("ENTRY SNOW CHECKS ", checks, " FAILURES ", failures)

@@ -6,6 +6,7 @@ const SnowDriftProfile := preload("res://scripts/effects/snow_drift_profile.gd")
 const TILE_SIZE := SnowDeformation.TILE_METRES
 const MAX_VISIBLE_TILES := 4
 const VISIBLE_RADIUS := 22.0
+const ENTRY_TILES := [Vector2(-48, -16), Vector2(-48, 0)]
 
 var _grid := PlaneMesh.new()
 var _instances: Array[MeshInstance3D] = []
@@ -32,17 +33,22 @@ func update(host: Node3D, terrain: Terrain3D, origins: PackedVector2Array, clock
 		if distance <= VISIBLE_RADIUS * VISIBLE_RADIUS:
 			candidates.append(Vector2(distance, slot))
 	candidates.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
-	var count := mini(MAX_VISIBLE_TILES, candidates.size())
-	var visible_origins := PackedVector2Array()
+	var selected := PackedVector2Array()
+	for origin in ENTRY_TILES:
+		if camera_xz.distance_squared_to(origin + Vector2.ONE * TILE_SIZE * 0.5) <= VISIBLE_RADIUS * VISIBLE_RADIUS:
+			selected.append(origin)
+	for candidate in candidates:
+		var origin := origins[int(candidate.y)]
+		if not selected.has(origin) and selected.size() < MAX_VISIBLE_TILES:
+			selected.append(origin)
+	var count := selected.size()
+	var visible_origins := selected.duplicate()
 	visible_origins.resize(MAX_VISIBLE_TILES)
-	for index in count:
-		visible_origins[index] = origins[int(candidates[index].y)]
 	var unchanged := count == _visible_count
 	for index in count:
 		unchanged = unchanged and _patches.has(visible_origins[index])
 	if unchanged:
 		return
-	var selected := visible_origins.slice(0, count)
 	for origin in _patches.keys():
 		if selected.has(origin):
 			continue

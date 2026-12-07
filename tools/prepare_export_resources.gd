@@ -37,6 +37,11 @@ func visit(path: String) -> void:
 		return
 	for dependency in ResourceLoader.get_dependencies(path):
 		select(dependency.split("::")[-1])
+	if path.get_extension() in ["gdshader", "gdshaderinc"]:
+		for literal in resource_literal.search_all(FileAccess.get_file_as_string(path)):
+			var target: String = literal.get_string(1)
+			if target.ends_with(".gdshaderinc"):
+				select(target)
 	if path.get_extension() != "gd": return
 	var source := FileAccess.get_file_as_string(path)
 	# Includes load(variable), menu templates and resource paths stored in constants.

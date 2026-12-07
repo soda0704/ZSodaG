@@ -15,6 +15,7 @@ func check(ok:bool,label:String):
  if not ok:failures+=1
  print("PASS " if ok else "FAIL ",label)
 func shot(label:String):
+ if DisplayServer.get_name()=="headless":return
  await create_timer(.8).timeout;await RenderingServer.frame_post_draw
  root.get_texture().get_image().save_png(output+label+".png")
 func run():
@@ -25,35 +26,34 @@ func run():
  var actor:GamePlayer=get_first_node_in_group("local_player");actor.set_physics_process(false);actor.survival.set_physics_process(false);actor.body_animator.visible=false;actor.get_node("PlayerUI/CameraPostProcess").effect_enabled=false
  base.get_node("BaseGameplayController").set_process(false);base.get_node("SnowExterior/Blizzard").enabled=false
  var shell=base.get_node("Floor_0_Base_Blockout/ArcticBase_ExteriorShell")
- var model=shell.get_node("Model");var proxy:MeshInstance3D=model.get_node("ShellCollisionProxy")
- check(not proxy.visible,"simplified collision proxy is not rendered")
+ var west_art=base.get_node("Floor_0_Base_Blockout/West_Entrance/Art")
+ check(not west_art.has_node("ElevatorBackupSolarPanel") and not west_art.has_node("ElevatorBackupSolarPanel2"),"west entrance has neither solar panel")
+ var model=shell.get_node("Model")
+ check(model.has_node("Polar_Envelope") and model.has_node("Ribs_Flashings_and_Bays") and model.has_node("Roof_Wall_Folded_Flashing") and model.has_node("West_Entrance_Identification"),"replacement envelope, roof flashing, wall fittings and station signs are connected")
+ check(model.find_children("Custom_*_lamp*", "MeshInstance3D", false, false).size()==6 and not shell.has_node("CargoCanopyLight"),"six custom exterior fixtures replace the previous model")
+ var lights: Array[Node] = shell.get_node("ExteriorLightSpill").get_children()
+ check(lights.size()==19,"all fixture and window groups have exterior light spill")
+ for light:SpotLight3D in lights:
+  if absf(light.global_basis.z.y)>.07 or light.light_cull_mask!=65536 or light.shadow_enabled:
+   check(false,"invalid direction, receiver layer or shadow state: "+str(light.name))
  check(shell.get_node("ShellBody/CollisionShape3D").shape.get_faces().size()/3<25000,"collision excludes dense visual details")
- var missing_uv:=[];var textured:=0
+ var missing_uv:=[];var textured:=0;var lit_glass:=0
  for node in model.get_children():
-  if not node is MeshInstance3D or node==proxy:continue
+  if not node is MeshInstance3D:continue
   for surface in node.mesh.get_surface_count():
    var arrays=node.mesh.surface_get_arrays(surface)
-   if arrays[Mesh.ARRAY_TEX_UV]==null or arrays[Mesh.ARRAY_TEX_UV].is_empty():missing_uv.append(str(node.name))
    var material=node.get_active_material(surface)
+   var uses_texture:bool=material is ShaderMaterial or (material is StandardMaterial3D and (material.albedo_texture!=null or material.emission_texture!=null))
+   if uses_texture and (arrays[Mesh.ARRAY_TEX_UV]==null or arrays[Mesh.ARRAY_TEX_UV].is_empty()):missing_uv.append(str(node.name))
    if material is StandardMaterial3D and material.albedo_texture!=null and material.normal_texture!=null and material.roughness_texture!=null:textured+=1
-   if material is ShaderMaterial and material.get_shader_parameter("coating_color")!=null and material.get_shader_parameter("coating_normal")!=null and material.get_shader_parameter("coating_roughness")!=null:textured+=1
+   if material is ShaderMaterial and material.get_shader_parameter("color_map")!=null and material.get_shader_parameter("normal_map")!=null and material.get_shader_parameter("roughness_map")!=null:textured+=1
+   if material is StandardMaterial3D and material.emission_enabled and material.emission_texture!=null:lit_glass+=1
  check(missing_uv.is_empty(),"visible meshes retain UV maps: "+str(missing_uv))
- check(textured>=4,"multiple surfaces use complete Albedo/Normal/Roughness PBR maps")
+ check(textured>=3,"multiple surfaces use complete Albedo/Normal/Roughness PBR maps")
+ check(lit_glass==3,"all three tinted window materials retain their baked emission texture")
  print("REBUILT RENDER textured surfaces=",textured)
- var wall_mesh:MeshInstance3D=model.get_node("Base_ExteriorShell_Mesh")
- var wear_min:=1.0;var wear_max:=0.0
- for surface in wall_mesh.mesh.get_surface_count():
-  var colors=wall_mesh.mesh.surface_get_arrays(surface)[Mesh.ARRAY_COLOR]
-  if colors==null:continue
-  for color in colors:wear_min=minf(wear_min,color.r);wear_max=maxf(wear_max,color.r)
- check(wear_max-wear_min>.10,"source vertex colours remain intact in the imported asset")
  check(model.has_node("Entrance_Weather_Hood"),"new entrance canopy is instantiated")
- var reveals:MeshInstance3D=model.get_node("Fitted_Entrance_Reveals")
- var feet:=0;var cap_level:=true
- for point in reveals.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
-  if point.y<.0:feet+=1;cap_level=cap_level and point.y>=-.201
- check(feet>=400 and cap_level,"both entrance surrounds extend twenty centimetres below the snow datum")
- var roof_mesh:MeshInstance3D=model.get_node("Arched_Roof_Surface")
+ var roof_mesh:MeshInstance3D=model.get_node("Polar_Envelope")
  var edges:Dictionary={};var roof_faces:=roof_mesh.mesh.get_faces()
  for tri in range(0,roof_faces.size(),3):
   for k in 3:
@@ -64,22 +64,12 @@ func run():
  var boundaries:=0
  for count in edges.values():
   if count!=2:boundaries+=1
- check(boundaries==0,"imported curved roof has no open boundary edges: "+str(boundaries))
- check(model.has_node("Joint_Flashings"),"flush folded perimeter flashings are present")
- check(not model.has_node("Structural_Trims"),"rough structural cage is removed")
+ check(boundaries==0,"imported continuous envelope has no open boundary edges: "+str(boundaries))
  var antenna:MeshInstance3D=model.get_node("Antenna_CentralLattice")
  var antenna_bounds:AABB=antenna.global_transform*antenna.get_aabb()
  check(antenna_bounds.size.y>13.9 and absf(antenna_bounds.position.y-10.25)<.05,"14m central antenna is seated on the roof")
- var equipment:MeshInstance3D=model.get_node("Roof_TechnicalEquipment")
- var indoor_parts:=0;var floating_steps:=0
- for point in equipment.mesh.get_faces():
-  point=equipment.global_transform*point
-  if point.x> -22.2 and point.x< -21.8 and point.z> -7.2 and point.z< -6.2 and point.y<4.4:indoor_parts+=1
-  if point.x> -29.1 and point.x< -25.4 and point.z>.8 and point.z<1.9 and point.y>8.30 and point.y<8.46:floating_steps+=1
- check(indoor_parts==0,"obsolete exterior brackets no longer hang inside the base")
- check(floating_steps==0,"suspended roof walkway has been removed")
  var camera:=Camera3D.new();base.add_child(camera);camera.current=true;camera.far=3000;camera.fov=65
- for view in [["overview",Vector3(-65,23,38),Vector3(-8,4,0)],["entry",Vector3(-46,2.1,6),Vector3(-38.8,2.2,2.8)],["roof",Vector3(-28,12,12),Vector3(-22,8.7,0)],["side",Vector3(-25,2,-15),Vector3(-22,3,-10.5)],["west-corners",Vector3(-44,5.7,16),Vector3(-37,6.5,9)],["east-corners",Vector3(43,5.7,16),Vector3(34,6.5,9)],["north-corners",Vector3(16,5.7,-34),Vector3(9,6.5,-27)],["south-corners",Vector3(16,5.7,34),Vector3(9,6.5,27)]]:
+ for view in [["overview",Vector3(-65,23,38),Vector3(-8,4,0)],["entry",Vector3(-46,2.1,6),Vector3(-38.8,2.2,2.8)],["rib-profile",Vector3(-32,4.7,15),Vector3(-30.6,3.8,10.6)],["glazing",Vector3(24.1,3.8,14.4),Vector3(22.1,3.25,10.6)],["dome-close",Vector3(-20,14,20),Vector3(-3,9,3)],["threshold",Vector3(-41.4,1.15,3.3),Vector3(-37.9,.15,3)],["roof",Vector3(-28,12,12),Vector3(-22,8.7,0)],["side",Vector3(-25,2,-15),Vector3(-22,3,-10.5)],["west-corners",Vector3(-44,5.7,16),Vector3(-37,6.5,9)],["east-corners",Vector3(43,5.7,16),Vector3(34,6.5,9)],["north-corners",Vector3(16,5.7,-34),Vector3(9,6.5,-27)],["extractors",Vector3(10,5.4,34),Vector3(6.7,4.7,28)],["north-manifold",Vector3(-8,3,-34),Vector3(-5,2.4,-28)],["south-corners",Vector3(16,5.7,34),Vector3(9,6.5,27)]]:
   camera.position=view[1];camera.look_at(view[2]);await shot("rebuilt-"+view[0])
  var state:BaseGameplayController=base.get_node("BaseGameplayController")
  var power_before := state.main_breaker_on
@@ -145,8 +135,40 @@ func run():
  await physics_frame
  for pair in [[Vector3(-12,1.7,0),Vector3(0,1.7,0)],[Vector3(0,1.7,-12),Vector3(0,1.7,0)],[Vector3(12,1.7,0),Vector3(0,1.7,0)],[Vector3(0,1.7,12),Vector3(0,1.7,0)]]:
   check(base.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(pair[0],pair[1],1)).is_empty(),"shell leaves interior module connector open: "+str(pair[0]))
- for z in [-5.20,.20]:
-  check(base.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(-42,1.8,z),Vector3(-37,1.8,z),1)).is_empty(),"fitted reveal preserves actual gate clearance at z="+str(z))
+ for z in [-5.20,.20,2.4,3.6]:
+  check(base.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(-42,1.8,z),Vector3(-37,1.8,z),1)).is_empty(),"fitted reveal preserves vehicle and pedestrian clearance at z="+str(z))
+ var fittings: CollisionShape3D = body.get_node("ExteriorFittings")
+ var exterior_shape := fittings.shape as ConcavePolygonShape3D
+ check(exterior_shape != null and exterior_shape.get_faces().size() / 3 < 55000,
+  "exterior fittings use a simplified static collision mesh")
+ # Each expected hit is on the visible fitting, in front of the original hull.
+ var fitting_probes := [
+  ["cargo canopy", Vector3(-39.5, 6.0, -2.5), Vector3(-39.5, 4.38, -2.5), Vector3(-39.5, 5.056, -2.5)],
+  ["pedestrian canopy", Vector3(-39.9, 6.0, 3.0), Vector3(-39.9, 3.95, 3.0), Vector3(-39.9, 4.493, 3.0)],
+  ["pedestrian jamb", Vector3(-41, 1.45, 2.01), Vector3(-38, 1.45, 2.01), Vector3(-39.432, 1.45, 2.01)],
+  ["garage jamb", Vector3(-41, 1.45, -5.45), Vector3(-38, 1.45, -5.45), Vector3(-39.520, 1.45, -5.45)],
+  ["west structural rib", Vector3(-34.45, 1.2, -13), Vector3(-34.45, 1.2, -10.8), Vector3(-34.45, 1.2, -11.057)],
+  ["east structural rib", Vector3(26.05, 3.6, 13), Vector3(26.05, 3.6, 10.8), Vector3(26.05, 3.6, 11.035)],
+  ["vertical downpipe", Vector3(-37, 1.5, -13), Vector3(-37, 1.5, -11.05), Vector3(-37, 1.5, -11.495)],
+  ["horizontal pipe", Vector3(-36, 5.48, -13), Vector3(-36, 5.48, -11.05), Vector3(-36, 5.48, -11.493)],
+  ["roof safety rail", Vector3(-8.2, 11.24, 0), Vector3(-6.9, 11.24, 0), Vector3(-7.123, 11.24, 0)],
+ ]
+ var world_space := base.get_world_3d().direct_space_state as PhysicsDirectSpaceState3D
+ for probe in fitting_probes:
+  var origin: Vector3 = body.to_global(probe[1])
+  var end: Vector3 = body.to_global(probe[2])
+  var expected: Vector3 = body.to_global(probe[3])
+  var hit := world_space.intersect_ray(PhysicsRayQueryParameters3D.create(origin, end, 1))
+  var error := Vector3(hit.position).distance_to(expected) if not hit.is_empty() else INF
+  var hit_fitting := false
+  if hit.get("collider") == body:
+   hit_fitting = body.shape_owner_get_owner(body.shape_find_owner(hit.shape)) == fittings
+  check(hit_fitting and error < 0.065, "%s collision follows the visible surface (error %.3f m)" % [probe[0], error])
+ var movement_collision := KinematicCollision3D.new()
+ var walk_origin: Transform3D = body.global_transform * Transform3D(Basis.IDENTITY, Vector3(-41.0, 0.06, -5.45))
+ var blocked := actor.test_move(walk_origin, Vector3(1.9, 0, 0), movement_collision)
+ check(blocked and movement_collision.get_collider() == body and movement_collision.get_collider_shape() == fittings,
+  "player capsule meets the protruding garage jamb")
  for obj in hidden:obj.collision_layer=hidden[obj]
  current_scene=null;base.queue_free()
  for frame in 8:await process_frame

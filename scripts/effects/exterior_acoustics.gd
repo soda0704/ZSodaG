@@ -15,7 +15,6 @@ var outside_blend := 1.0
 var _camera: Camera3D
 var _previous := Vector3.ZERO
 var _last_roof_probe := Vector3.ZERO
-var _portals: Array[Node] = []
 var _storm_volumes: Array[Node] = []
 var _blizzard: Node
 
@@ -24,7 +23,6 @@ func _ready() -> void:
 	_bind.call_deferred()
 
 func _bind() -> void:
-	_portals = get_tree().get_nodes_in_group("acoustic_portals")
 	_blizzard = get_tree().get_first_node_in_group("local_blizzard")
 	var sources := get_node_or_null(storm_sources_path)
 	if sources != null:
@@ -49,19 +47,20 @@ func has_roof(point: Vector3) -> bool:
 	return not get_viewport().find_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 func update_listener(point: Vector3, delta: float, reset: bool = false) -> void:
-	if reset or point.distance_to(_previous) > 4.0:
+	var near_door := false
+	var door_side := -1
+	var discontinuity := reset or point.distance_to(_previous) > 4.0
+	for portal: AcousticPortal in get_tree().get_nodes_in_group("acoustic_portals"):
+		near_door = near_door or portal.near_threshold(point)
+		var side := portal.side_at(point)
+		if side < 0 and not discontinuity: side = portal.crossing(_previous, point)
+		if side >= 0: door_side = side
+	if door_side >= 0:
+		is_inside = door_side == 1
+		_last_roof_probe = point
+	elif discontinuity or (not near_door and point.distance_to(_last_roof_probe) >= roof_probe_spacing):
 		is_inside = has_roof(point)
 		_last_roof_probe = point
-	else:
-		var near_door := false
-		for portal in _portals:
-			near_door = near_door or portal.near_threshold(point)
-			var side: int = portal.crossing(_previous, point)
-			if side >= 0:
-				is_inside = side == 1
-		if not near_door and point.distance_to(_last_roof_probe) >= roof_probe_spacing:
-			is_inside = has_roof(point)
-			_last_roof_probe = point
 	_previous = point
 	outside_blend = move_toward(outside_blend, 0.0 if is_inside else 1.0, delta / maxf(fade_seconds, 0.01))
 
@@ -74,6 +73,9 @@ func storm_intensity(point: Vector3) -> float:
 		var radius := Vector2(local.x / maxf(size.x, 0.01), local.z / maxf(size.z, 0.01)).length()
 		intensity = maxf(intensity, (1.0 - smoothstep(0.25, 1.8, radius)) * (1.0 - smoothstep(1.0, 2.0, absf(local.y) / maxf(size.y, 0.01))))
 	return intensity
+
+func doorway_storm_intensity() -> float:
+	return _blizzard.storm_intensity_at_opening() if is_instance_valid(_blizzard) else 0.0
 
 func mix_audio(delta: float, point: Vector3, active: bool = true) -> void:
 	var outside := smoothstep(0.0, 1.0, outside_blend) if active else 0.0

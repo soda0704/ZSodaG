@@ -150,7 +150,7 @@ func _sample(actor: CharacterBody3D, vehicle: bool) -> void:
 					_stamp(ski_scene, center+heading*ski_forward_offset+pose.basis.x*ski_separation*side, heading, actor)
 	else:
 		state.left = not bool(state.left)
-		_stamp(footprint_scene, point + right * (-0.13 if state.left else 0.13), forward, actor)
+		_stamp(footprint_scene, point + right * (-0.13 if state.left else 0.13), forward, actor, state.left)
 
 func _sample_vehicle_snow(actor: CharacterBody3D, state: Dictionary, previous_pose: Transform3D) -> void:
 	if not actor.is_on_floor() or not actor.has_method("get_snow_contact_markers"):
@@ -173,11 +173,13 @@ func _contact(point: Vector3, actor: CharacterBody3D, tolerance: float = 0.0) ->
 	var allowed_height := maxf(contact_tolerance, tolerance)
 	var query := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 0.4, point - Vector3.UP * 0.55, 1, [actor.get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if hit.is_empty() or hit.collider != _terrain or absf(point.y - Vector3(hit.position).y) > allowed_height:
+	if hit.is_empty():
+		return {}
+	if hit.collider != _terrain or absf(point.y - Vector3(hit.position).y) > allowed_height:
 		return {}
 	return hit
 
-func _stamp(scene: PackedScene, point: Vector3, forward: Vector3, actor: CharacterBody3D) -> void:
+func _stamp(scene: PackedScene, point: Vector3, forward: Vector3, actor: CharacterBody3D, left_boot := false) -> void:
 	if scene == null:
 		return
 	var hit := _contact(point, actor)
@@ -192,12 +194,16 @@ func _stamp(scene: PackedScene, point: Vector3, forward: Vector3, actor: Charact
 	var x := normal.cross(z).normalized()
 	mark.global_transform = Transform3D(Basis(x, normal, z), Vector3(hit.position) + normal * 0.025)
 	if scene == footprint_scene:
+		if left_boot:
+			mark.texture_albedo = preload("res://assets/environments/snow/quixel_sejl3ui/left_albedo.res")
+			mark.texture_normal = preload("res://assets/environments/snow/quixel_sejl3ui/left_normal.res")
+			mark.texture_orm = preload("res://assets/environments/snow/quixel_sejl3ui/left_orm.res")
 		var p: Vector3 = hit.position
 		var packed := SnowDeformation.packed_at(Vector2(p.x, p.z))
 		var powder := 1.0 - packed
 		var depth := _snow_profile.depth_for_walking(Vector2(p.x, p.z)) if deformable_snow else 0.0
-		mark.modulate.a = lerpf(0.50, 1.0, powder)
-		mark.albedo_mix = lerpf(0.52, 0.87, powder)
+		mark.modulate = Color.WHITE.lerp(Color(0.64, 0.67, 0.70), packed)
+		mark.albedo_mix = lerpf(1.0, 0.87, powder)
 		mark.size *= Vector3(1.0 + 0.17 * powder, 1.0, 1.0 + 0.12 * powder)
 		mark.size.y += depth
 		mark.global_position += normal * depth * 0.5

@@ -1,0 +1,130 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://assets/models/architecture/arctic_base_rebuild/station_service_steel.res" id="steel"]
+[ext_resource type="ArrayMesh" path="res://assets/models/architecture/arctic_base_rebuild/station_worklight_lenses.res" id="lenses"]
+[ext_resource type="Texture2D" path="res://assets/models/architecture/arctic_base_rebuild/arctic_base_rebuild_dark_steel_rolled.png" id="steel_color"]
+[ext_resource type="PackedScene" path="res://scenes/objects/base/modular_scifi/props/prop_crate_3.tscn" id="low_crate"]
+[ext_resource type="PackedScene" path="res://scenes/objects/base/modular_scifi/props/prop_crate_4.tscn" id="tall_crate"]
+
+[sub_resource type="StandardMaterial3D" id="weathered_steel"]
+albedo_texture = ExtResource("steel_color")
+albedo_color = Color(0.69, 0.72, 0.75, 1)
+metallic = 0.57
+roughness = 0.64
+uv1_triplanar = true
+uv1_world_triplanar = true
+uv1_scale = Vector3(1.6, 1.6, 1.6)
+
+[sub_resource type="StandardMaterial3D" id="warm_opal"]
+albedo_color = Color(0.86, 0.77, 0.62, 1)
+emission_enabled = true
+emission = Color(1, 0.78, 0.49, 1)
+emission_energy_multiplier = 1.9
+roughness = 0.45
+
+[sub_resource type="StandardMaterial3D" id="beacon_red"]
+albedo_color = Color(0.62, 0.027, 0.011, 1)
+emission_enabled = true
+emission = Color(1, 0.075, 0.036, 1)
+emission_energy_multiplier = 2.8
+
+[sub_resource type="CylinderMesh" id="beacon"]
+material = SubResource("beacon_red")
+top_radius = 0.071
+bottom_radius = 0.074
+height = 0.13
+radial_segments = 12
+
+[sub_resource type="BoxShape3D" id="yard_rail_west"]
+size = Vector3(5.0, 1.12, 0.095)
+
+[sub_resource type="BoxShape3D" id="yard_rail_east"]
+size = Vector3(5.7, 1.12, 0.095)
+
+[node name="ExteriorServiceDressing" type="Node3D"]
+
+[node name="RailingsAndLightMasts" type="MeshInstance3D" parent="."]
+mesh = ExtResource("steel")
+material_override = SubResource("weathered_steel")
+
+[node name="FloodlightLenses" type="MeshInstance3D" parent="."]
+mesh = ExtResource("lenses")
+material_override = SubResource("warm_opal")
+
+[node name="AviationBeacon" type="MeshInstance3D" parent="." groups=["blizzard_approach_lights"]]
+position = Vector3(-0.029, 30.465, 0.157)
+mesh = SubResource("beacon")
+metadata/blizzard_radius = 0.65
+
+[node name="WestYardLight" type="SpotLight3D" parent="." groups=["blizzard_approach_lights"]]
+position = Vector3(-32.8, 10.08, 8.95)
+rotation = Vector3(-0.37, 2.635, 0)
+light_color = Color(1, 0.82, 0.64, 1)
+light_energy = 2.4
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.13
+light_cull_mask = 65536
+spot_range = 23.0
+spot_angle = 33.0
+distance_fade_enabled = true
+distance_fade_begin = 64.0
+distance_fade_length = 22.0
+metadata/blizzard_radius = 0.94
+
+[node name="EastServiceLight" type="SpotLight3D" parent="."]
+position = Vector3(22.7, 10.22, -8.65)
+rotation = Vector3(-0.37, -0.29, 0)
+light_color = Color(1, 0.82, 0.64, 1)
+light_energy = 2.1
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.13
+light_cull_mask = 65536
+spot_range = 22.0
+spot_angle = 31.0
+distance_fade_enabled = true
+distance_fade_begin = 64.0
+distance_fade_length = 22.0
+
+[node name="WestSupplies" type="Node3D" parent="."]
+
+[node name="FreightCase" parent="WestSupplies" instance=ExtResource("tall_crate")]
+position = Vector3(-41.85, 0.34, -8.30)
+rotation = Vector3(0, -0.15, 0)
+
+[node name="ToolCase" parent="WestSupplies" instance=ExtResource("low_crate")]
+position = Vector3(-41.79, 1.18, -8.36)
+rotation = Vector3(0, -0.26, 0)
+scale = Vector3(0.80, 0.57, 0.77)
+
+[node name="SpareCase" parent="WestSupplies" instance=ExtResource("low_crate")]
+position = Vector3(-41.33, 0.15, -9.34)
+rotation = Vector3(0, 0.26, 0)
+scale = Vector3(0.91, 0.72, 0.80)
+
+[node name="ServiceSupplies" type="Node3D" parent="."]
+
+[node name="InsulatedCaseA" parent="ServiceSupplies" instance=ExtResource("tall_crate")]
+position = Vector3(-31.8, 0.34, -12.22)
+rotation = Vector3(0, 0.13, 0)
+
+[node name="InsulatedCaseB" parent="ServiceSupplies" instance=ExtResource("tall_crate")]
+position = Vector3(-30.38, 0.34, -12.45)
+rotation = Vector3(0, -0.14, 0)
+scale = Vector3(0.97, 1.0, 1.08)
+
+[node name="ToolCase" parent="ServiceSupplies" instance=ExtResource("low_crate")]
+position = Vector3(-31.82, 1.20, -12.19)
+rotation = Vector3(0, -0.04, 0)
+scale = Vector3(0.84, 0.63, 0.87)
+
+
+[node name="YardGuardrailCollision" type="StaticBody3D" parent="."]
+collision_mask = 0
+
+[node name="WestSpan" type="CollisionShape3D" parent="YardGuardrailCollision"]
+position = Vector3(-33.1, 0.27, -15.25)
+shape = SubResource("yard_rail_west")
+
+[node name="EastSpan" type="CollisionShape3D" parent="YardGuardrailCollision"]
+position = Vector3(-25.65, 0.27, -15.25)
+shape = SubResource("yard_rail_east")

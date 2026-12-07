@@ -4,6 +4,7 @@ extends Node3D
 @export var door_path: NodePath
 @export var door_manager_path: NodePath
 @export var wind_volume_db := -14.0
+@export var gust_boost_db := 0.0
 @export var fade_seconds := 0.45
 @export var roof_probe_guard_distance := 3.0
 @export var occlusion_interval := 0.25
@@ -50,6 +51,13 @@ func near_threshold(point: Vector3) -> bool:
 	var half_size: Vector3 = (volume.shape as BoxShape3D).size * 0.5
 	return local.x < half_size.x + 1.0 and local.y < half_size.y + 0.5 and local.z < roof_probe_guard_distance
 
+func side_at(point: Vector3) -> int:
+	var local := volume.to_local(point)
+	var half_size := (volume.shape as BoxShape3D).size * 0.5
+	if absf(local.x) > half_size.x + 0.14 or absf(local.y) > half_size.y or absf(local.z) >= roof_probe_guard_distance:
+		return -1
+	return int(local.z >= 0.0)
+
 func wind_path_clear(camera: Camera3D) -> bool:
 	var excluded: Array[RID] = []
 	var ancestor: Node = camera
@@ -75,7 +83,7 @@ func interior_gain_at(camera: Camera3D) -> float:
 	return opened * interior_leak_gain * (1.0 - smoothstep(0.0, interior_leak_distance, distance))
 
 func update_audio(delta: float) -> void:
-	var acoustics := get_tree().get_first_node_in_group("exterior_acoustics")
+	var acoustics := get_tree().get_first_node_in_group("exterior_acoustics") as ExteriorAcoustics
 	var indoors: bool = acoustics != null and acoustics.is_inside
 	var camera := get_viewport().get_camera_3d()
 	var nearby := camera != null and camera.global_position.distance_to(wind.global_position) < wind.max_distance
@@ -83,7 +91,11 @@ func update_audio(delta: float) -> void:
 	if indoors and nearby and _occlusion_time >= occlusion_interval:
 		_occlusion_time = 0.0
 		_path_clear = wind_path_clear(camera)
-	AudioFade.apply(wind, db_to_linear(wind_volume_db) * openness() if indoors and nearby and _path_clear else 0.0, delta, fade_seconds)
+	var gain := 0.0
+	if indoors and nearby and _path_clear:
+		var boost := gust_boost_db * acoustics.doorway_storm_intensity()
+		gain = db_to_linear(wind_volume_db + boost) * openness()
+	AudioFade.apply(wind, gain, delta, fade_seconds)
 
 func _physics_process(delta: float) -> void:
 	update_audio(delta)

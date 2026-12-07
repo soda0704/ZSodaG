@@ -63,6 +63,10 @@ func run() -> void:
 	if not check(base != null and get_first_node_in_group("local_player") != null, "base gameplay and player are active after arrival"):
 		finish()
 		return
+	var exterior_collision := get_first_node_in_group("exterior_shell_collision")
+	var exterior := exterior_collision.get_parent() if exterior_collision != null else null
+	check(exterior != null and exterior.has_node("Model/West_Entrance_Identification")
+		and exterior.has_node("ExteriorLightSpill"), "the packaged level instantiates the updated station exterior")
 	await capture("new-game-base")
 	if not check(base.save_progress_authoritative(), "arrived expedition saves successfully"):
 		finish()

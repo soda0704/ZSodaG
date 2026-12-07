@@ -45,9 +45,14 @@ var _outdoor_volume_length := 160.0
 var _outdoor_fog_begin := 150.0
 var _outdoor_fog_end := 450.0
 var _blizzard: Node
+var _pedestrian_portal: AcousticPortal
 var _sun:DirectionalLight3D
 var _sun_shadow_distance:=96.0
 var _sun_shadow_mode := DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+var _sun_shadow_bias := 0.0
+var _sun_shadow_normal_bias := 0.0
+var _sun_shadow_first_split := 0.0
+var _clear_sun_energy := 0.0
 var _sun_volume_energy := 0.0
 var quality_shadow_distance := 96.0
 var _editor_lights:Array[Light3D]=[]
@@ -62,6 +67,10 @@ func _ready() -> void:
 	_sun=get_node("OvercastSun")
 	_sun_shadow_distance=_sun.directional_shadow_max_distance
 	_sun_shadow_mode=_sun.directional_shadow_mode
+	_sun_shadow_bias = _sun.shadow_bias
+	_sun_shadow_normal_bias = _sun.shadow_normal_bias
+	_sun_shadow_first_split = _sun.directional_shadow_split_1
+	_clear_sun_energy = _sun.light_energy
 	_sun_volume_energy=_sun.light_volumetric_fog_energy
 	refresh_exterior_layers()
 	var arrival := get_parent().get_node_or_null("ArrivalSite")
@@ -242,7 +251,11 @@ func _process(delta: float) -> void:
 	var environment_changed := false
 	var sheltered := is_covered(at, _exclude_body(camera))
 	_indoor_mix = move_toward(_indoor_mix, 1.0 if sheltered else 0.0, delta * 1.25)
-	if _blizzard != null: _blizzard.advance(camera, _indoor_mix, delta, sheltered)
+	if _blizzard != null:
+		_blizzard.advance(camera, _indoor_mix, delta, sheltered)
+		var sun_energy: float = _clear_sun_energy * _blizzard.sunlight_transmission()
+		if not is_equal_approx(_sun.light_energy, sun_energy): _sun.light_energy = sun_energy
+		_blizzard.set_weather_light(_sun, _camera_environment)
 	# The room's geometry and direct lamps determine its darkness. Crossing a roof
 	# boundary must never change the exposure or ambient of the whole image.
 	var ambient := outdoor_ambient
@@ -253,14 +266,7 @@ func _process(delta: float) -> void:
 			_camera_environment.ambient_light_color = color
 			environment_changed = true
 	_update_debug_viewports()
-	# Indoors, only nearby outdoor shadows can be seen through openings.
-	var shadow_range := minf(_sun_shadow_distance, clampf(quality_shadow_distance, 24.0, 96.0))
-	var sun_distance:=lerpf(shadow_range,minf(shadow_range,24.0),_indoor_mix)
-	if not is_equal_approx(_sun.directional_shadow_max_distance,sun_distance):_sun.directional_shadow_max_distance=sun_distance
-	# The indoor shadow view covers at most 24 m. Two cascades retain detail
-	# there without redrawing all room geometry into four shadow maps.
-	var shadow_mode := DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if _indoor_mix > .99 and _sun_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS else _sun_shadow_mode
-	if _sun.directional_shadow_mode != shadow_mode: _sun.directional_shadow_mode = shadow_mode
+	_update_sun_shadows(at)
 	if not is_equal_approx(_camera_environment.ambient_light_energy, ambient):
 		_camera_environment.ambient_light_energy = ambient
 		environment_changed = true
@@ -300,6 +306,27 @@ func _process(delta: float) -> void:
 	if not is_equal_approx(_sun.light_volumetric_fog_energy, sun_scattering): _sun.light_volumetric_fog_energy = sun_scattering
 	if environment_changed: _camera_environment.emit_changed()
 	_update_lamps(at, delta)
+
+func _update_sun_shadows(at: Vector3) -> void:
+	if not is_instance_valid(_pedestrian_portal):
+		_pedestrian_portal = get_tree().get_first_node_in_group("pedestrian_weather_portal") as AcousticPortal
+	var opening_weight := 0.0
+	if is_instance_valid(_pedestrian_portal):
+		opening_weight = 1.0 - smoothstep(4.0, 7.0, at.distance_to(_pedestrian_portal.global_position))
+	# At the entrance the outdoor jamb and canopy still shape the sunlight.
+	# A short indoor shadow range here changes their coverage as the camera turns.
+	var shadow_range := minf(_sun_shadow_distance, clampf(quality_shadow_distance, 24.0, 96.0))
+	var sun_distance := lerpf(shadow_range, minf(shadow_range, 24.0), _indoor_mix * (1.0 - opening_weight))
+	if not is_equal_approx(_sun.directional_shadow_max_distance, sun_distance): _sun.directional_shadow_max_distance = sun_distance
+	var use_indoor_splits := _indoor_mix > 0.99 and opening_weight <= 0.001 and _sun_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	var shadow_mode := DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if use_indoor_splits else _sun_shadow_mode
+	if _sun.directional_shadow_mode != shadow_mode: _sun.directional_shadow_mode = shadow_mode
+	var bias := lerpf(_sun_shadow_bias, 0.024, opening_weight)
+	var normal_bias := lerpf(_sun_shadow_normal_bias, 0.24, opening_weight)
+	var first_split := lerpf(_sun_shadow_first_split, 0.16, opening_weight)
+	if not is_equal_approx(_sun.shadow_bias, bias): _sun.shadow_bias = bias
+	if not is_equal_approx(_sun.shadow_normal_bias, normal_bias): _sun.shadow_normal_bias = normal_bias
+	if not is_equal_approx(_sun.directional_shadow_split_1, first_split): _sun.directional_shadow_split_1 = first_split
 
 func apply_graphics_settings(quality: Node) -> void:
 	# Quality supplies effect budgets; this owner composes them with weather.

@@ -31,11 +31,8 @@ func run() -> void:
  var world:WorldLighting=base.get_node("WorldLighting")
  var sun:DirectionalLight3D=world.get_node("OvercastSun")
  check(is_equal_approx(sun.light_energy,1.2) and is_equal_approx(world.outdoor_ambient,world.source_environment().ambient_light_energy),"world uses the rebuilt sun and authored ambient")
- var panel:Node3D=base.get_node("Floor_0_Base_Blockout/West_Entrance/Art/ElevatorBackupSolarPanel")
- var panel_mesh:MeshInstance3D=panel.find_children("*","MeshInstance3D",true,false)[0]
- check((panel_mesh.layers & WorldLighting.EXTERIOR_LAYER)==0,"solar panel does not receive new global directional illumination")
- var solar:StandardMaterial3D=panel_mesh.get_active_material(0)
- check(solar.emission_enabled and solar.emission_energy_multiplier<=0.02 and solar.emission_texture!=null,"solar readability is a dim textured material effect")
+ var art=base.get_node("Floor_0_Base_Blockout/West_Entrance/Art")
+ check(not art.has_node("ElevatorBackupSolarPanel") and not art.has_node("ElevatorBackupSolarPanel2"),"both exterior solar panels are removed")
  var arrival:Node3D=base.get_node("ArrivalSite")
  var player:GamePlayer=get_first_node_in_group("local_player")
  var missing:=0

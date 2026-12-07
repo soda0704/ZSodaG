@@ -5,6 +5,11 @@ const DEPTH_FILE := "res://assets/environments/snow/interactive_snow_depth.res"
 const DEPTH_ORIGIN := Vector2i(-512, -768)
 const PROFILE_RANGE := 3.0
 const DEPTH_RANGE := 1.0
+const SnowRouteLayout := preload("res://scripts/effects/snow_route_layout.gd")
+const ENTRY_DEPTH_FILE := "res://assets/environments/snow/route/entry_depth.res"
+const ENTRY_BOUNDS := Rect2(-48.0, -16.0, 10.0, 32.0)
+const ENTRY_SCALE := 0.32
+static var _entry_image: Image
 static var _depth_image: Image
 var _wind := FastNoiseLite.new()
 var _broad := FastNoiseLite.new()
@@ -33,8 +38,28 @@ func thickness(point: Vector2) -> float:
 	return minf(1.0, (large_drift + small_drift * (1.0 - windward * 0.65)) / PROFILE_RANGE)
 
 static func route_x_at(z: float) -> float:
-	var t := clampf((z - 3.0) / 92.0, 0.0, 1.0)
-	return lerpf(-38.8, -94.0, t) - sin(t * TAU) * 7.5 + sin(t * TAU * 2.0) * 2.1
+	return SnowRouteLayout.center_x(z)
+
+static func entry_depth(point: Vector2) -> float:
+	if not ENTRY_BOUNDS.has_point(point):
+		return 0.0
+	if _entry_image == null:
+		var texture := load(ENTRY_DEPTH_FILE) as Texture2D
+		if texture == null:
+			return 0.0
+		_entry_image = texture.get_image()
+	var pixel := (point - ENTRY_BOUNDS.position) / ENTRY_BOUNDS.size * Vector2(_entry_image.get_size()) - Vector2.ONE * 0.5
+	return _sample_depth(_entry_image, pixel) * ENTRY_SCALE
+
+static func _sample_depth(image: Image, pixel: Vector2) -> float:
+	var grid := Vector2i(pixel.floor())
+	var last := image.get_size() - Vector2i.ONE
+	var lo := grid.clamp(Vector2i.ZERO, last)
+	var hi := (grid + Vector2i.ONE).clamp(Vector2i.ZERO, last)
+	var fraction := pixel - Vector2(grid)
+	var upper := lerpf(image.get_pixelv(lo).r, image.get_pixel(hi.x, lo.y).r, fraction.x)
+	var lower := lerpf(image.get_pixel(lo.x, hi.y).r, image.get_pixelv(hi).r, fraction.x)
+	return lerpf(upper, lower, fraction.y)
 
 func depth_for_walking(point: Vector2) -> float:
 	if _depth_image == null:
@@ -43,11 +68,6 @@ func depth_for_walking(point: Vector2) -> float:
 			return 0.0
 		_depth_image = texture.get_image()
 	var local := point - Vector2(DEPTH_ORIGIN)
-	var grid := Vector2i(local.floor())
-	var area := Rect2i(Vector2i.ZERO, _depth_image.get_size() - Vector2i.ONE)
-	if not area.has_point(grid):
+	if not Rect2(Vector2.ZERO, Vector2(_depth_image.get_size())).has_point(local):
 		return 0.0
-	var fraction := local - Vector2(grid)
-	var upper := lerpf(_depth_image.get_pixelv(grid).r, _depth_image.get_pixelv(grid + Vector2i.RIGHT).r, fraction.x)
-	var lower := lerpf(_depth_image.get_pixelv(grid + Vector2i.DOWN).r, _depth_image.get_pixelv(grid + Vector2i.ONE).r, fraction.x)
-	return lerpf(upper, lower, fraction.y) * DEPTH_RANGE
+	return maxf(_sample_depth(_depth_image, local) * DEPTH_RANGE, entry_depth(point))

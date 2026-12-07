@@ -1,17 +1,28 @@
 extends Node3D
 ## One local snow field with spatial fog; WorldLighting owns camera Environment.
+const MAX_FOG_LIGHTS := 4
+const FOG_LIGHT_DISTANCE := 148.0
+const REFERENCE_SKY_ENERGY := 0.48
+
 @export var enabled := true
 @export_range(8.0, 40.0) var calm_visibility := 22.8
 @export_range(5.0, 25.0) var gust_visibility := 12.54
 @export var fog_color := Color(0.73, 0.80, 0.88)
 @export_range(4.0, 60.0) var gust_period := 18.0
+@export_range(0.0, 0.8) var cloud_shadow_strength := 0.52
 var gust := 0.0
 var outside_weight := 0.0
 var _elapsed := 0.0
 var _ground_height := -1000.0
 var _ground_poll := 0.0
+var _lamp_poll := 0.0
 var _wind_material: ShaderMaterial
+var _cloud_material: ShaderMaterial
+var _cloud_quad: MeshInstance3D
+var _cloud_wind: Vector2
+var _storm_cloud_weight := 0.0
 var _camera: Camera3D
+var _pedestrian_portal: AcousticPortal
 var _last_position := Vector3.ZERO
 @onready var flakes: GPUParticles3D = $Flakes
 @onready var snow_material: ShaderMaterial = flakes.draw_pass_1.material
@@ -46,8 +57,21 @@ func _ready() -> void:
 	fog_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fog_quad.extra_cull_margin = 16384
 	add_child(fog_quad)
+	_cloud_material = ShaderMaterial.new()
+	_cloud_material.shader = preload("res://assets/shaders/arctic_cloud_deck.gdshader")
+	_cloud_material.render_priority = -100
+	_cloud_material.set_shader_parameter("cloud_noise", preload("res://assets/shaders/arctic_cloud_noise.tres"))
+	var wind: Vector3 = _wind_material.get_shader_parameter("wind_direction")
+	_cloud_wind = Vector2(wind.x, wind.z).normalized()
+	_cloud_material.set_shader_parameter("wind_direction", _cloud_wind)
+	fog_material.set_shader_parameter("wind_direction", _cloud_wind)
+	_storm_cloud_weight = float(enabled)
+	_cloud_quad = fog_quad.duplicate() as MeshInstance3D
+	_cloud_quad.name = "SkyCloudDeck"
+	_cloud_quad.material_override = _cloud_material
+	add_child(_cloud_quad)
 
-func advance(camera: Camera3D, indoor_mix: float, delta: float, sheltered: bool = false) -> void:
+func advance(camera: Camera3D, indoor_mix: float, delta: float, sheltered: bool) -> void:
 	_elapsed += delta
 	var wave := sin(_elapsed * TAU / maxf(gust_period, 4.0) - 0.8) * 0.5 + 0.5
 	var burst := sin(_elapsed * 1.81) * 0.09 + sin(_elapsed * 0.71 + 0.4) * 0.12
@@ -77,6 +101,14 @@ func advance(camera: Camera3D, indoor_mix: float, delta: float, sheltered: bool 
 	_wind_material.set_shader_parameter("wake_center", wake)
 	_wind_material.set_shader_parameter("gust", gust)
 	snow_material.set_shader_parameter("haze_color", fog_color)
+	if not is_instance_valid(_pedestrian_portal):
+		_pedestrian_portal = get_tree().get_first_node_in_group("pedestrian_weather_portal") as AcousticPortal
+	var open_amount := 0.0
+	if exposed and is_instance_valid(_pedestrian_portal) and point.distance_squared_to(_pedestrian_portal.global_position) < 225.0:
+		open_amount = _pedestrian_portal.openness()
+		snow_material.set_shader_parameter("threshold_inverse", _pedestrian_portal.global_transform.affine_inverse())
+	snow_material.set_shader_parameter("threshold_openness", open_amount)
+	snow_material.set_shader_parameter("threshold_gust", gust)
 	flakes.visible = exposed
 	flakes.emitting = exposed
 	if exposed and (reset or not was_exposed): flakes.restart()
@@ -88,12 +120,84 @@ func advance(camera: Camera3D, indoor_mix: float, delta: float, sheltered: bool 
 	fog_material.set_shader_parameter("storm_color", fog_color)
 	fog_material.set_shader_parameter("ground_height", _ground_height)
 	fog_material.set_shader_parameter("gust", gust)
+	_lamp_poll -= delta
+	if exposed and (reset or not was_exposed or _lamp_poll <= 0.0):
+		_lamp_poll = 0.12
+		_update_fog_lights(point)
+	_storm_cloud_weight = move_toward(_storm_cloud_weight, float(enabled), delta / 2.4)
+	_cloud_quad.global_position = point
+	_cloud_material.set_shader_parameter("storm_weight", _storm_cloud_weight)
+	_cloud_material.set_shader_parameter("storm_color", fog_color)
+	var shadow_strength := cloud_shadow_strength * lerpf(1.0, 0.60, _storm_cloud_weight)
+	RenderingServer.global_shader_parameter_set(&"arctic_cloud_weather", Vector4(_cloud_wind.x, _cloud_wind.y, _storm_cloud_weight, shadow_strength))
+
+func set_weather_light(sun: DirectionalLight3D, environment: Environment) -> void:
+	var direction := sun.global_basis.z.normalized()
+	var sky_light := 0.0
+	var solar_radiance := Vector3.ZERO
+	if sun.is_visible_in_tree() and sun.light_energy > 0.0:
+		var color := sun.light_color.srgb_to_linear()
+		var direct := sun.light_energy * smoothstep(-0.03, 0.19, direction.y)
+		solar_radiance = Vector3(color.r, color.g, color.b) * direct
+		if environment.background_mode == Environment.BG_SKY:
+			sky_light = smoothstep(-0.15, 0.16, direction.y) * clampf(environment.background_energy_multiplier / REFERENCE_SKY_ENERGY, 0.0, 1.4)
+	_cloud_material.set_shader_parameter("sun_direction", direction)
+	_cloud_material.set_shader_parameter("solar_radiance", solar_radiance)
+	_cloud_material.set_shader_parameter("sky_light", sky_light)
+	var diffuse_light := sky_light * 0.88 + solar_radiance.dot(Vector3(0.2126, 0.7152, 0.0722)) * 0.11
+	fog_material.set_shader_parameter("diffuse_weather_light", diffuse_light)
+	snow_material.set_shader_parameter("diffuse_weather_light", diffuse_light)
+
+func _update_fog_lights(origin: Vector3) -> void:
+	var positions := PackedVector4Array()
+	var colors := PackedVector4Array()
+	positions.resize(MAX_FOG_LIGHTS)
+	colors.resize(MAX_FOG_LIGHTS)
+	var count := 0
+	var space := get_world_3d().direct_space_state
+	for lamp: Node3D in get_tree().get_nodes_in_group("blizzard_approach_lights"):
+		if not lamp.is_visible_in_tree() or count == MAX_FOG_LIGHTS: continue
+		var offset := lamp.global_position - origin
+		var distance := offset.length()
+		if distance > FOG_LIGHT_DISTANCE or distance < 0.25: continue
+		var radius := float(lamp.get_meta("blizzard_radius"))
+		var direction := offset / distance
+		var color: Color
+		var energy: float
+		if lamp is SpotLight3D:
+			var facing := direction.dot(lamp.global_basis.z.normalized())
+			energy = lamp.light_energy * smoothstep(0.06, 0.73, facing) * 0.67
+			color = lamp.light_color.srgb_to_linear()
+		elif lamp is MeshInstance3D:
+			var lens := lamp.mesh.material as StandardMaterial3D
+			energy = lens.emission_energy_multiplier * 0.76 if lens.emission_enabled else 0.0
+			color = lens.emission.srgb_to_linear()
+		if energy <= 0.0: continue
+		var endpoint := lamp.global_position - direction * minf(radius * 0.46, distance * 0.5)
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(origin, endpoint, 1)).is_empty(): continue
+		var position := lamp.global_position
+		positions[count] = Vector4(position.x, position.y, position.z, radius)
+		colors[count] = Vector4(color.r, color.g, color.b, energy)
+		count += 1
+	fog_material.set_shader_parameter("lamp_position_radius", positions)
+	fog_material.set_shader_parameter("lamp_color_energy", colors)
+	fog_material.set_shader_parameter("lamp_count", count)
+
+func _exit_tree() -> void:
+	RenderingServer.global_shader_parameter_set(&"arctic_cloud_weather", Vector4.ZERO)
 
 func set_fog_quality(quality: int) -> void:
 	flakes.amount_ratio = lerpf(0.56, 1.0, clampf(quality / 2.0, 0.0, 1.0))
+	_cloud_material.set_shader_parameter("cloud_steps", 8 + 4 * clampi(quality, 0, 2))
 
 func visibility_distance() -> float:
 	return lerpf(calm_visibility, gust_visibility, gust)
 
+func sunlight_transmission() -> float:
+	return lerpf(1.0, lerpf(0.72, 0.34, gust), _storm_cloud_weight)
+
 func local_storm_intensity() -> float:
-	return lerpf(0.55, 1.0, gust) * outside_weight * 0.87 if enabled else 0.0
+	return storm_intensity_at_opening() * outside_weight
+
+func storm_intensity_at_opening() -> float:
+	return lerpf(0.55, 1.0, gust) * 0.87 if enabled else 0.0

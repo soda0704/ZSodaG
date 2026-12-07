@@ -46,6 +46,24 @@ func floor_mean(picture:Image)->float:
 			total+=picture.get_pixel(x,y).get_luminance();count+=1
 	print("INTERIOR FLOOR samples=",count," mean=",total/maxi(1,count))
 	return total/maxi(1,count)
+
+func check_vestibule_turn() -> void:
+	var origin := Vector3(-36.38, 1.75, 4.0)
+	var points := [Vector3(-36.65903, 0.670276, 1.700021), Vector3(-36.59282, 0.63171, 1.708658)]
+	var saved_fov := camera.fov
+	var readings: Array[Vector2] = []
+	camera.fov = 91.0
+	for angle: int in [-50, 0]:
+		var facing := -Basis.from_euler(Vector3(-0.19, deg_to_rad(angle), 0.0)).z
+		var frame := await capture("vestibule-turn-%s" % angle, origin, origin + facing)
+		var first := Vector2i(camera.unproject_position(points[0]))
+		var second := Vector2i(camera.unproject_position(points[1]))
+		readings.append(Vector2(mean(frame, Rect2i(first - Vector2i(3, 3), Vector2i(8, 8))),
+			mean(frame, Rect2i(second - Vector2i(3, 3), Vector2i(8, 8)))))
+	camera.fov = saved_fov
+	var change := (readings[0] - readings[1]).abs()
+	check(maxf(change.x, change.y) < 0.085, "turning left from the same spot preserves daylight on the vestibule wall (%s)" % str(readings))
+
 func set_power(powered:bool):
 	var state:BaseGameplayController=base.get_node("BaseGameplayController")
 	var snapshot:=state.get_snapshot();snapshot.main_breaker_on=powered;snapshot.fuel_delivered=true;snapshot.fuel_liters=30.0;snapshot.containment["fault"]=false
@@ -89,6 +107,7 @@ func run():
 	var open_floor:=floor_mean(opened)
 	check(closed_floor<.005 and open_floor>closed_floor+.04,"opening the actual door admits daylight onto interior floor in "+mode)
 	check(is_equal_approx(camera.environment.ambient_light_energy,source.ambient_light_energy),"door state never changes global exposure/ambient in "+mode)
+	await check_vestibule_turn()
 	var facade:=await capture(mode+"-facade",Vector3(-44,5.7,16),Vector3(-37,6.5,9))
 	check(mean(facade,Rect2i(550,340,450,200))>.15,"outside facade remains lit in "+mode)
 	set_power(true)

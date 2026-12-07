@@ -1,6 +1,7 @@
 extends Node
 ## Instance-only emission keeps the modular library's shared materials intact.
 @export_node_path("Node3D") var fixtures_path := NodePath("../../Floor_0_Base_Blockout/Center_Hub/Art/CenterHubShellArt/Light")
+@export var emits_on_backup := true
 var _materials: Array[Dictionary] = []
 var _standard: Node3D
 var _emergency: Node3D
@@ -34,7 +35,7 @@ func _on_emergency_intensity_changed(_intensity: float) -> void:
 func _update_emission() -> void:
 	if not is_instance_valid(_standard) or not is_instance_valid(_emergency): return
 	var powered := _standard.is_visible_in_tree()
-	var backup := _emergency.is_visible_in_tree()
+	var backup := emits_on_backup and _emergency.is_visible_in_tree()
 	for entry in _materials:
 		var material: StandardMaterial3D = entry.material
 		material.emission_enabled = powered or backup

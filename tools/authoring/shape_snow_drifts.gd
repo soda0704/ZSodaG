@@ -9,6 +9,7 @@ const CROSSWIND_STEP := Vector2i(-3, 7)
 const HELIPAD := Vector2(-125, 95)
 const TOWER := Vector2(0, -180)
 const SnowDriftProfile := preload("res://scripts/effects/snow_drift_profile.gd")
+const SnowRouteLayout := preload("res://scripts/effects/snow_route_layout.gd")
 
 var _profile := SnowDriftProfile.new()
 var _heights: Dictionary[Vector2i, Image] = {}
@@ -58,9 +59,10 @@ func _bake() -> void:
 				if not is_finite(h) or (control[(local.y * _region_size + local.x) * 4] & 4) != 0:
 					continue
 				var access := _clearance(Vector2(point))
-				if access <= 0.001:
+				var bank := _station_bank(Vector2(point))
+				if access <= 0.001 and bank <= 0.001:
 					continue
-				var depth := _accumulation(point, h) * access
+				var depth := maxf(bank, _accumulation(point, h) * access)
 				depth_map.set_pixelv(point - bounds.position, Color(depth / SnowDriftProfile.DEPTH_RANGE, 0, 0))
 				deepest = maxf(depth, deepest)
 				deep_cells += int(depth >= 0.60)
@@ -117,6 +119,9 @@ func _clearance(p: Vector2) -> float:
 		var path := 1.0 - smoothstep(1.25, 4.0, absf(p.x - SnowDriftProfile.route_x_at(p.y)) * 0.72)
 		var ends := smoothstep(-2.0, 2.0, p.y) * (1.0 - smoothstep(97.0, 104.0, p.y))
 		weight *= 1.0 - path * ends
+	if SnowRouteLayout.BOUNDS.has_point(p):
+		var packed := SnowRouteLayout.sample(p).x
+		weight *= 1.0 - smoothstep(0.10, 0.76, packed)
 	if Rect2(-300, -260, 520, 460).has_point(p):
 		for basin: Vector4 in BASINS:
 			var offset := (p - Vector2(basin.x, basin.y)) / Vector2(basin.z, basin.w)
@@ -131,3 +136,24 @@ func _clearance(p: Vector2) -> float:
 			var distance := p.distance_to(Geometry2D.get_closest_point_to_segment(p, start, end))
 			weight = minf(weight, smoothstep(8.0, 16.0, distance - maxf(row[3], next[3])))
 	return weight
+
+func _station_bank(p: Vector2) -> float:
+	var a := (p - Vector2(-1.3, 0)).abs() - Vector2(36.85, 10.1)
+	var b := p.abs() - Vector2(10.1, 27.55)
+	if maxf(a.x, a.y) < 0.0 or maxf(b.x, b.y) < 0.0:
+		return 0.0
+	var distance := minf(a.max(Vector2.ZERO).length(), b.max(Vector2.ZERO).length())
+	if distance > 11.0:
+		return 0.0
+	var corner := (p.abs() - Vector2(10.1, 10.1)).length()
+	var tip := minf((a.abs()).length(), (b.abs()).length())
+	var shelter := maxf(1.0 - smoothstep(0.0, 7.0, corner), 0.65 * (1.0 - smoothstep(0.0, 5.0, tip)))
+	var crest := 0.52 + 0.25 * sin(p.x * 0.63 + p.y * 0.37)
+	var thickness := (0.10 + 0.69 * shelter) * exp(-pow((distance - crest) / (0.8 + shelter * 1.6), 2.0))
+	# The large recess banks are already seated in the heightfield. Keep a loose
+	# skin on the slopes so the permanent bank can still accept compression.
+	var recess_distance := (p.abs().x + p.abs().y - 25.65) * 0.707107
+	var recessed := smoothstep(10.0, 11.6, minf(absf(p.x), absf(p.y)))
+	recessed *= smoothstep(-1.0, 0.8, recess_distance) * (1.0 - smoothstep(6.0, 11.0, recess_distance))
+	var loose_skin := recessed * lerpf(0.13, 0.39, _profile.thickness(p))
+	return maxf(thickness * (1.0 - recessed * 0.62), loose_skin) * (1.0 - SnowRouteLayout.sample(p).x)

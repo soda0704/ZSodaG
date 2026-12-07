@@ -462,6 +462,9 @@ function Publish-DevelopmentBuild {
             throw "Unsafe build publication path: $absolute"
         }
     }
+    if (Test-Path -LiteralPath (Join-Path $StagingDirectory 'saves')) {
+        throw "The verified build contains a save directory from an audit. The installed build and its saves have been kept."
+    }
     $hadPrevious = Test-Path -LiteralPath $outputDirectory
     if ($hadPrevious) {
         Move-Item -LiteralPath $outputDirectory -Destination $backupDirectory

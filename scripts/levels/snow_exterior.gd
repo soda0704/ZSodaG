@@ -8,6 +8,8 @@ var _loading_terrain := false
 var _terrain_source_directory := ""
 var _pending_terrain: Terrain3D
 var _terrain_index := 0
+var _garage_portal: AcousticPortal
+var _garage_sky_aperture := -1.0
 
 func prepare_loading() -> void:
 	if Engine.is_editor_hint() or _loading_terrain: return
@@ -132,3 +134,14 @@ func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	if camera != null and camera.far < minimum_view_distance:
 		camera.far = minimum_view_distance
+	_update_garage_sky()
+
+func _update_garage_sky() -> void:
+	if _loading_terrain: return
+	if not is_instance_valid(_garage_portal):
+		_garage_portal = get_parent().get_node_or_null("Floor_0_Base_Blockout/Doors/GarageWindPassage") as AcousticPortal
+	if not is_instance_valid(_garage_portal): return
+	var aperture := _garage_portal.openness()
+	if is_equal_approx(aperture, _garage_sky_aperture): return
+	_garage_sky_aperture = aperture
+	$Terrain3D.material.set_shader_param("garage_sky_aperture", aperture)

@@ -62,6 +62,64 @@ func marker(parent: Node3D, at: Vector3, size: float) -> MeshInstance3D:
 	parent.add_child(mesh);mesh.global_position=at
 	return mesh
 
+func fog_lamp_visible(weather: Node3D, lamp: Node3D) -> bool:
+	var sources: PackedVector4Array = weather.fog_material.get_shader_parameter("lamp_position_radius")
+	var count: int = weather.fog_material.get_shader_parameter("lamp_count")
+	for i in count:
+		var source := Vector3(sources[i].x, sources[i].y, sources[i].z)
+		if source.is_equal_approx(lamp.global_position): return true
+	return false
+
+func check_approach_lamp(base: Node3D, weather: Node3D) -> void:
+	var lamp := get_tree_lamp()
+	check(is_instance_valid(lamp), "the west floodlight is registered as an approach light")
+	if lamp == null: return
+	check(fog_lamp_visible(weather, lamp), "the real floodlight illuminates visible storm haze")
+	lamp.hide()
+	await settle(0.25)
+	check(not fog_lamp_visible(weather, lamp), "turning off a fixture removes its atmospheric light")
+	lamp.show()
+	var wall := StaticBody3D.new()
+	var blocker := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3.ONE * 2.0
+	blocker.shape = shape
+	wall.add_child(blocker)
+	base.add_child(wall)
+	wall.global_position = lamp.global_position.lerp(actor.camera.global_position, 0.25)
+	await settle(0.25)
+	check(not fog_lamp_visible(weather, lamp), "an opaque obstruction blocks the light in the haze")
+	wall.queue_free()
+	await settle(0.25)
+	check(fog_lamp_visible(weather, lamp), "the light returns after clearing the sightline")
+
+func get_tree_lamp() -> SpotLight3D:
+	for lamp: Node3D in get_nodes_in_group("blizzard_approach_lights"):
+		if lamp.name == &"WestYardLight": return lamp as SpotLight3D
+	return null
+
+func check_weather_darkness(lighting: WorldLighting, sun: DirectionalLight3D, weather: Node3D) -> void:
+	actor.get_node("PlayerUI").hide()
+	actor.get_node("PlayerUI/CameraPostProcess").effect_enabled = false
+	actor.camera.look_at(actor.camera.global_position + Vector3(14, 30, -20))
+	var sky_area := Rect2i(320, 145, 640, 280)
+	await settle()
+	var daylight := mean_luminance(await capture("clouds-day"), sky_area)
+	var environment := lighting.source_environment()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color.BLACK
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
+	environment.emit_changed()
+	sun.hide()
+	await settle()
+	var dark_clear := mean_luminance(await capture("clouds-no-light"), sky_area)
+	check(daylight > 0.15 and dark_clear < 0.025, "clouds draw no visible light without a luminous background or sun")
+	weather.enabled = true
+	await settle(2.6)
+	var dark_storm := mean_luminance(await capture("storm-no-light"), sky_area)
+	check(weather.fog_quad.visible and dark_storm < 0.025, "unlit whiteout does not brighten the sky")
+	print("RESULT weather sky luminance day=", daylight, " dark=", dark_clear, " storm dark=", dark_storm)
+
 func run() -> void:
 	if DisplayServer.get_name()=="headless": quit(2);return
 	DirAccess.make_dir_recursive_absolute(output)
@@ -75,6 +133,7 @@ func run() -> void:
 	actor.set_physics_process(false);actor.survival.set_physics_process(false)
 	base.get_node("BaseGameplayController").set_process(false)
 	var lighting: WorldLighting=base.get_node("WorldLighting")
+	var sun := lighting.get_node("OvercastSun") as DirectionalLight3D
 	var weather=base.get_node("SnowExterior/Blizzard")
 	check(get_nodes_in_group("local_blizzard").size()==1,"loaded world owns exactly one local snow field")
 	check(not weather.flakes.local_coords and weather.flakes.amount==3800,"denser small snowflakes remain in world space after emission")
@@ -127,8 +186,10 @@ func run() -> void:
 	lighting.set_process(false)
 	weather.gust_period=18;weather._elapsed=0;lighting._process(.01)
 	var calm:float=weather.visibility_distance()
+	var calm_sun := sun.light_energy
 	weather._elapsed=6.8;lighting._process(.01)
 	check(is_equal_approx(calm, weather.calm_visibility) and calm - weather.visibility_distance() > 7.0,"a strong gust reduces visibility by more than seven meters")
+	check(sun.light_energy < calm_sun * 0.70,"strong gusts reduce hard direct sunlight")
 	lighting.set_process(true)
 	near.queue_free();far.queue_free();transparent_far.queue_free()
 	actor.get_node("PlayerUI/CameraPostProcess").effect_enabled=true
@@ -137,6 +198,7 @@ func run() -> void:
 	await settle(1.0)
 	print("APPROACH FOG mode=",actor.camera.environment.fog_mode," density=",actor.camera.environment.fog_density," end=",actor.camera.environment.fog_depth_end," sky=",actor.camera.environment.fog_sky_affect," indoor=",lighting._indoor_mix)
 	var advanced_image:=await capture("base-approach-storm")
+	await check_approach_lamp(base, weather)
 	weather.set_fog_quality(0);await settle()
 	var basic_image:=await capture("base-approach-basic")
 	var far_terrain:=Rect2i(180,200,90,70)
@@ -152,6 +214,15 @@ func run() -> void:
 	await settle(1.0)
 	check(lighting._indoor_mix>.999 and weather.flakes.visible and weather.fog_quad.visible,"weather remains rendered outside when viewed from the vestibule")
 	check(actor.camera.environment.fog_density<.0001 and weather.local_storm_intensity()==0,"indoor air stays clear and local storm audio target fades to zero")
+	var doors: Node = base.get_node("Floor_0_Base_Blockout/Doors")
+	var manager = doors.get_node("AutomaticDoors")
+	var door := doors.get_node("West_Pedestrian_Exterior_Door_Visual_Prototype")
+	manager.debug_set_door_open(door, false)
+	await settle(0.95)
+	check(is_zero_approx(weather.snow_material.get_shader_parameter("threshold_openness")), "closing the actual vestibule door blocks the threshold flurries")
+	manager.debug_set_door_open(door, true)
+	await settle(0.95)
+	check(weather.snow_material.get_shader_parameter("threshold_openness") > .99, "opening the actual vestibule door admits floor-level flurries")
 	await capture("vestibule-clear")
 	actor.camera.look_at(actor.camera.global_position+Vector3.LEFT*30)
 	await settle()
@@ -175,8 +246,10 @@ func run() -> void:
 	actor.teleport_authoritative(Vector3(-60,3,50),0)
 	await settle(1.0)
 	check(weather.flakes.visible and weather.outside_weight>.99,"returning outdoors restores weather after teleport without another field")
-	weather.enabled=false;await settle()
+	weather.enabled=false;await settle(2.6)
 	check(not weather.flakes.visible and not actor.camera.environment.fog_enabled and not actor.camera.environment.volumetric_fog_enabled,"disabling weather leaves clear air without a second distant fog layer")
+	check(is_equal_approx(sun.light_energy, lighting._clear_sun_energy),"clear weather restores the authored sun energy")
+	await check_weather_darkness(lighting, sun, weather)
 	actor=null;current_scene=null;base.queue_free()
 	for frame in 5:await process_frame
 	check(get_nodes_in_group("local_blizzard").is_empty(),"unloading the world removes the local weather instance")

@@ -1,0 +1,14 @@
+[gd_resource type="NoiseTexture3D" load_steps=2 format=3]
+
+[sub_resource type="FastNoiseLite" id="CloudNoise"]
+seed = 78235
+frequency = 0.055
+fractal_octaves = 3
+
+[resource]
+width = 64
+height = 64
+depth = 64
+seamless = true
+seamless_blend_skirt = 0.2
+noise = SubResource("CloudNoise")

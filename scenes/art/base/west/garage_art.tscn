@@ -1,5 +1,14 @@
 [gd_scene format=3 uid="uid://dcjasmmegftoi"]
 
+[ext_resource type="Shader" path="res://assets/shaders/vestibule_grate.gdshader" id="vestibule_grate"]
+[ext_resource type="Texture2D" path="res://assets/environments/snow/snow006/runtime_albedo_ao.res" id="powder_color"]
+[ext_resource type="Texture2D" path="res://assets/environments/snow/snow006/runtime_normal_rough.res" id="powder_detail"]
+
+[sub_resource type="ShaderMaterial" id="Material_vestibule_grate"]
+shader = ExtResource("vestibule_grate")
+shader_parameter/powder_color = ExtResource("powder_color")
+shader_parameter/powder_detail = ExtResource("powder_detail")
+
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hub_arrival"]
 albedo_color = Color(0.95, 0.73, 0.07, 1)
 
@@ -50,6 +59,7 @@ material = SubResource("StandardMaterial3D_hub_arrival")
 [node name="Garage_Vestibule_Floor_Grate_Blockout" type="CSGBox3D" parent="Blockout/Garage/Vestibule/Fixtures" unique_id=59155558]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -36.5, 0.02, 3)
 size = Vector3(2.4, 0.04, 1.8)
+material = SubResource("Material_vestibule_grate")
 
 [node name="West_Hurried_Departure_Blockout" type="Node3D" parent="Blockout/Garage/Vestibule/Fixtures" unique_id=1206369133]
 

@@ -6,3 +6,4 @@
 *.res binary
 *.ogv filter=lfs diff=lfs merge=lfs -text
 *.exr filter=lfs diff=lfs merge=lfs -text
+/blender/arctic_base_game/Arctic_base_game.blend filter=lfs diff=lfs merge=lfs -text

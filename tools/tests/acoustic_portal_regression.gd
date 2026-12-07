@@ -37,6 +37,7 @@ func run() -> void:
 	check(portal.openness() > 0 and portal.openness() < 1, "paused gate still exposes its actual aperture")
 	var outside := portal.to_global(Vector3(0, 1.7, -1))
 	var inside := portal.to_global(Vector3(0, 1.7, 1))
+	check(outside.x < portal.global_position.x and inside.x > portal.global_position.x, "west garage portal points indoors toward the base")
 	check(portal.crossing(outside, inside) == 1 and portal.crossing(inside, outside) == 0, "door threshold distinguishes entry and exit")
 	check(portal.crossing(outside + Vector3.UP * 10, inside + Vector3.UP * 10) == -1, "passing above roof cannot trigger portal")
 	acoustics._previous = outside
@@ -45,7 +46,9 @@ func run() -> void:
 	acoustics.update_listener(inside, 0.1)
 	check(acoustics.is_inside and acoustics.outside_blend > 0 and acoustics.outside_blend < 1, "entry smoothly reduces outside sound")
 	acoustics.is_inside = true
-	var listener := root.get_camera_3d()
+	var listener := Camera3D.new()
+	world.add_child(listener)
+	listener.make_current()
 	listener.global_position = inside
 	gate.progress = 1.0
 	gate._apply_pose(true)
@@ -78,6 +81,14 @@ func run() -> void:
 	portal.update_audio(8.0)
 	check(not portal.wind.playing, "closed door stops direct wind loop")
 	var pedestrian: AcousticPortal = floor.get_node("Doors/PedestrianWindPassage")
+	var vestibule := pedestrian.global_position + Vector3(1.0, 1.65, 0.0)
+	var under_canopy := pedestrian.global_position + Vector3(-1.5, 1.65, 0.0)
+	acoustics.update_listener(vestibule, 0.1, true)
+	check(acoustics.is_inside, "arriving inside the pedestrian vestibule starts sheltered audio")
+	acoustics.update_listener(under_canopy, 0.1)
+	check(not acoustics.is_inside, "exiting under the canopy immediately selects exterior audio")
+	acoustics.update_listener(vestibule, 0.1)
+	check(acoustics.is_inside, "re-entering the pedestrian vestibule restores sheltered audio")
 	var manager = floor.get_node("Doors/AutomaticDoors")
 	manager.set_physics_process(false)
 	for door in manager._doors:
@@ -108,7 +119,7 @@ func run() -> void:
 	check(bus >= 0 and AudioServer.get_bus_effect(bus, 0) is AudioEffectLowPassFilter, "sheltered wind has native low-pass filtering")
 	var power = world.get_node("BaseGameplayController")
 	var vents: Array[Node] = world.find_children("VentilationAudio", "AudioStreamPlayer3D", true, false)
-	check(vents.size() == 6, "ventilation comes from six existing vents and air scrubbers")
+	check(vents.size() == 2, "ventilation comes from the two authored air scrubbers")
 	power.main_breaker_on = true
 	for vent in vents:
 		vent.set_process(false)

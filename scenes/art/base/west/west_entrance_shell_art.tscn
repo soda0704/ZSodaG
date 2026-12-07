@@ -670,7 +670,7 @@ transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -28,
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -36, 0, 3)
 
 [node name="BottomMetalStraight4" parent="Visual/Walls" unique_id=1161337799 instance=ExtResource("6_1lw76")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -36.6, 0, 3)
+transform = Transform3D(0.99735, -0.0728, 0, 0.0728, 0.99735, 0, 0, 0, 1, -36.603, 0.082, 3)
 
 [node name="Wall8" type="Node3D" parent="Visual/Walls" unique_id=1722676081]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -36, 0, 8)

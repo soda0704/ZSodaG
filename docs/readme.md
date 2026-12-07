@@ -22,6 +22,16 @@
 
 - [Архитектура и ответственность систем](architecture.md).
 - [Игровая концепция](design/game_concept.md).
+- [Полный сюжет](design/story.md).
+- [Персонажи](design/characters/index.md).
+  - [Мара Рид](design/characters/01-mara-reed.md).
+  - [Итан Вейл](design/characters/02-ethan-vale.md).
+  - [Лея Моралес](design/characters/03-leah-morales.md).
+  - [Ной Брукс](design/characters/04-noah-brooks.md).
+  - [Оуэн Пайк](design/characters/05-owen-pike.md).
+  - [Эван Коул](design/characters/06-evan-cole.md).
+  - [Алекс Уорд](design/characters/07-alex-ward.md).
+  - [Джордан Хейз](design/characters/08-jordan-hayes.md).
 - [Уровни и планировка](design/levels.md).
 - [Состояние базы, дни и питание](technical/base_gameplay_state.md).
 - [Обслуживание электросистемы](technical/maintenance.md).

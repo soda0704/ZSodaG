@@ -3,9 +3,13 @@ render_mode cull_disabled, depth_draw_never;
 uniform float opacity = 0.65;
 uniform vec3 flake_color : source_color = vec3(0.94, 0.97, 1.0);
 uniform vec3 haze_color : source_color = vec3(0.73,0.80,0.88);
+uniform float diffuse_weather_light = 1.0;
 uniform mat4 base_inverse;
 uniform vec3 clear_min[9];
 uniform vec3 clear_max[9];
+uniform mat4 threshold_inverse;
+uniform float threshold_openness = 0.0;
+uniform float threshold_gust = 0.0;
 varying vec3 world_point;
 varying float flake_seed;
 varying float camera_distance;
@@ -48,9 +52,20 @@ void fragment() {
  float brightness=mix(0.54,1.0,flake_seed);
  vec3 snow=mix(flake_color,haze_color,smoothstep(3.0,17.0,camera_distance));
  ALBEDO=snow*0.16;
- EMISSION=snow*mix(0.65,0.95,1.0-smoothstep(1.0,6.0,camera_distance));
+ EMISSION=snow*mix(0.65,0.95,1.0-smoothstep(1.0,6.0,camera_distance))*diffuse_weather_light;
  ROUGHNESS=1.0;
- ALPHA=inside?0.0:shape*opacity*near_fade*far_fade*brightness;
+ float weather_mask = float(!inside);
+ if (inside && threshold_openness > 0.01) {
+  vec3 sill = (threshold_inverse * vec4(world_point, 1.0)).xyz;
+  float width = abs(sill.x - 0.16 * max(sill.z, 0.0));
+  float slit = 0.78 * threshold_openness;
+  float throat = 1.0 - smoothstep(slit * 0.64, slit, width);
+  float penetration = mix(0.78, 1.46, threshold_gust);
+  float floorward = smoothstep(0.015, 0.09, sill.y) * (1.0 - smoothstep(0.18, 0.53, sill.y));
+  float inward = smoothstep(-0.2, 0.0, sill.z) * (1.0 - smoothstep(0.15, penetration, sill.z));
+  weather_mask = throat * floorward * inward * threshold_openness * mix(0.43, 0.82, threshold_gust);
+ }
+ ALPHA=weather_mask*shape*opacity*near_fade*far_fade*brightness;
 }
 void light() {
  if (!LIGHT_IS_DIRECTIONAL) {

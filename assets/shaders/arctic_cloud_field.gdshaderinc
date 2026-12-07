@@ -1,0 +1,35 @@
+const float CLOUD_BASE = 490.0;
+const float CLOUD_TOP = 1150.0;
+const vec3 CLOUD_SHAPE_SCALE = vec3(0.00034, 0.00070, 0.00038);
+const float CLOUD_EXTINCTION = 0.014;
+
+float cloud_extinction(float storm) {
+	return CLOUD_EXTINCTION * mix(1.68, 2.0, storm);
+}
+
+float cloud_shape(sampler3D density_map, vec3 point) {
+	return textureLod(density_map, point * CLOUD_SHAPE_SCALE, 0.0).r;
+}
+
+float cloud_height_profile(float y) {
+	float height = (y - CLOUD_BASE) / (CLOUD_TOP - CLOUD_BASE);
+	return smoothstep(0.0, 0.17, height) * (1.0 - smoothstep(0.58, 1.0, height));
+}
+
+vec2 cloud_weather(sampler3D density_map, vec2 point, float storm) {
+	vec2 across = vec2(dot(point, vec2(0.86, 0.51)), dot(point, vec2(-0.51, 0.86)));
+	float coverage = textureLod(density_map, vec3(across * 0.000139, 0.36), 0.0).r;
+	return vec2(mix(0.588, 0.415, storm) - (coverage - 0.5) * 0.48,
+		mix(0.42 + 0.58 * smoothstep(0.26, 0.64, coverage), 1.0, storm));
+}
+
+float cloud_density(sampler3D density_map, vec3 point, float threshold, float erosion) {
+	float envelope = cloud_height_profile(point.y);
+	float body = cloud_shape(density_map, point);
+	float height_bias = mix(0.18, 0.0, envelope);
+	return max(body - threshold - erosion - height_bias, 0.0) * envelope;
+}
+
+vec3 cloud_advection(vec2 flow_axis, float time) {
+	return vec3(flow_axis.x, 0.0, flow_axis.y) * time * 11.0;
+}
