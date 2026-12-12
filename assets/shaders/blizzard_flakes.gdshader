@@ -54,9 +54,9 @@ void vertex() {
  float close=1.0-smoothstep(0.7,3.5,camera_distance);
  float powder=1.0-smoothstep(0.72,0.85,flake_seed);
  float size=mix(1.2,0.35+flake_seed*0.4,powder);
- float exposure=clamp(speed*1.25,0.18,2.1);
+ float exposure=clamp(speed*mix(1.12,0.62,flake_seed),0.24,1.85);
  // Compact snow grains acquire short exposure trails and soft near-lens defocus.
- float width=mix(0.72,1.3,close);
+ float width=mix(0.78,1.65,close);
  vec2 offset=along*VERTEX.x*exposure+across*VERTEX.y*width;
  float scale=length(MODEL_MATRIX[0].xyz)*size;
  MODELVIEW_MATRIX=VIEW_MATRIX*mat4(INV_VIEW_MATRIX[0],INV_VIEW_MATRIX[1],INV_VIEW_MATRIX[2],MODEL_MATRIX[3]);
@@ -66,13 +66,13 @@ void fragment() {
  if (weather_mask <= 0.0 || camera_distance <= 0.12 || camera_distance >= 20.0) { discard; }
  vec2 q=(UV-0.5)*2.0;
  float centerline=sin(q.x*3.0+flake_seed*23.0)*0.08;
- float profile=(q.y-centerline)*2.5;
+ float profile=(q.y-centerline)*mix(2.8,1.85,flake_seed);
  float cross_section=exp(-profile*profile);
  float envelope=smoothstep(-1.0,-0.18,q.x)*(1.0-smoothstep(0.35,1.0,q.x));
  float shape=cross_section*envelope;
  float near_fade=smoothstep(0.12,0.48,camera_distance);
  float far_fade=1.0-smoothstep(9.0,20.0,camera_distance);
- float brightness=mix(0.54,1.0,flake_seed);
+ float brightness=mix(0.62,0.94,flake_seed)*(1.0-0.43*(1.0-smoothstep(0.3,2.4,camera_distance)));
  vec3 snow=mix(flake_color,haze_color,smoothstep(3.0,17.0,camera_distance));
  ALBEDO=snow*0.16;
  EMISSION=snow*mix(0.65,0.95,1.0-smoothstep(1.0,6.0,camera_distance))*diffuse_weather_light;

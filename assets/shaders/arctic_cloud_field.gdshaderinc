@@ -8,12 +8,15 @@ float cloud_extinction(float storm) {
 }
 
 float cloud_shape(sampler3D density_map, vec3 point) {
+	// Shear the upper banks without detaching projected shadows from the deck.
+	float layer = (point.y - CLOUD_BASE) / (CLOUD_TOP - CLOUD_BASE);
+	point.xz += vec2(154.0, 62.0) * layer * layer;
 	return textureLod(density_map, point * CLOUD_SHAPE_SCALE, 0.0).r;
 }
 
 float cloud_height_profile(float y) {
 	float height = (y - CLOUD_BASE) / (CLOUD_TOP - CLOUD_BASE);
-	return smoothstep(0.0, 0.17, height) * (1.0 - smoothstep(0.58, 1.0, height));
+	return smoothstep(0.0, 0.13, height) * (1.0 - smoothstep(0.45, 1.0, height));
 }
 
 vec2 cloud_weather(sampler3D density_map, vec2 point, float storm) {

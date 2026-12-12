@@ -61,6 +61,11 @@ void fragment() {
 		vec3 sediment = mix(vec3(0.13, 0.14, 0.15), vec3(0.23, 0.21, 0.18), splash);
 		color = mix(enamel, sediment, dust);
 		roughness = mix(roughness, 0.84, dust);
+		// Frost gathers below the flashing and in sheltered seams at the plinth.
+		float rim = smoothstep(5.56, 6.42, p.y + 0.36 * (patch - 0.5)) * (1.0 - smoothstep(6.42, 6.78, p.y));
+		float rime = (rim * 0.53 + splash * 0.36) * smoothstep(0.28, 0.72, 0.54 * patch + 0.26 * grainy + 0.20 * runoff);
+		color = mix(color, vec3(0.56, 0.63, 0.70), rime);
+		roughness = mix(roughness, 0.82, rime);
 	}
 	ALBEDO = color * 1.18;
 	ROUGHNESS = roughness;
@@ -73,12 +78,16 @@ void fragment() {
 		float wind = 0.70 * streak_noise(vec3(drift.x * 0.12, 0.2, drift.y * 0.44))
 			+ 0.30 * streak_noise(vec3(drift.x * 0.46, 1.7, drift.y * 1.15));
 		float join = 1.0 - smoothstep(0.6, 3.8, abs(max(abs(p.x), abs(p.y)) - 9.5));
-		float cover = smoothstep(0.27, 0.75, wind + 0.16 * join) * smoothstep(0.32, 0.83, shell_normal.y);
+
 		vec4 grain = texture(snow_detail, p / 2.4);
-		ALBEDO = mix(ALBEDO, texture(snow_color, p / 2.4).rgb, cover);
+		vec4 scan = texture(snow_color, p / 2.4);
+		float deposit = wind + 0.14 * join + (grain.g - 0.5) * 0.32 - (1.0 - scan.a) * 0.14;
+		float cover = smoothstep(0.17, 0.61, deposit) * smoothstep(0.15, 0.76, shell_normal.y);
+		ALBEDO = mix(ALBEDO, scan.rgb * mix(vec3(0.84, 0.90, 0.96), vec3(1.0), cover), cover);
 		ROUGHNESS = mix(ROUGHNESS, grain.a, cover);
 		METALLIC *= 1.0 - cover;
 		NORMAL_MAP = mix(NORMAL_MAP, grain.rgb, cover);
+		NORMAL_MAP_DEPTH = mix(normal_depth, 0.65, cover);
 	}
 	cloud_receiver_world = shell_position;
 	cloud_receiver_specular = SPECULAR;

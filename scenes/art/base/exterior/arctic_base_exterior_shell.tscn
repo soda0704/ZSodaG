@@ -3,6 +3,7 @@
 [ext_resource type="Shape3D" path="res://assets/models/architecture/arctic_base_rebuild/fittings_collision.res" id="fittings_collision"]
 [ext_resource type="Shape3D" path="res://assets/models/architecture/arctic_base_rebuild/shell_collision.res" id="collision"]
 [ext_resource type="PackedScene" uid="uid://sbkvyk1jp1aw" path="res://assets/models/architecture/arctic_base_rebuild/arctic_base_rebuild.glb" id="shell"]
+[ext_resource type="Script" path="res://scripts/effects/mast_rime.gd" id="mast_rime"]
 [ext_resource type="Shader" path="res://assets/models/architecture/arctic_base_rebuild/polar_cladding.gdshader" id="cladding"]
 [ext_resource type="Texture2D" path="res://assets/models/architecture/arctic_base_rebuild/arctic_base_rebuild_concrete_facade_cold_albedo.png" id="wall_color"]
 [ext_resource type="Texture2D" path="res://assets/models/architecture/arctic_base_rebuild/arctic_base_rebuild_concrete_tile_facade_rough.png" id="wall_rough"]
@@ -14,10 +15,19 @@
 [ext_resource type="Texture2D" path="res://assets/environments/snow/snow006/runtime_albedo_ao.res" id="snow_color"]
 [ext_resource type="Texture2D" path="res://assets/environments/snow/snow006/runtime_normal_rough.res" id="snow_detail"]
 
+[ext_resource type="Shape3D" path="res://assets/models/architecture/arctic_base_rebuild/crown_collision.res" id="crown_collision"]
+[ext_resource type="ArrayMesh" path="res://assets/models/architecture/arctic_base_rebuild/crown_service.res" id="crown_service"]
 [ext_resource type="ArrayMesh" path="res://assets/models/architecture/arctic_base_rebuild/roof_snow.res" id="roof_snow"]
 
 
 [ext_resource type="PackedScene" path="res://scenes/art/base/exterior/station_service_dressing.tscn" id="service_dressing"]
+
+[sub_resource type="StandardMaterial3D" id="opal"]
+albedo_color = Color(0.63, 0.61, 0.56, 1)
+roughness = 0.38
+emission_enabled = true
+emission = Color(1, 0.865, 0.69, 1)
+emission_energy_multiplier = 5.2
 
 [sub_resource type="StandardMaterial3D" id="windpack"]
 albedo_texture = ExtResource("snow_color")
@@ -54,6 +64,7 @@ shader_parameter/snow_detail = ExtResource("snow_detail")
 [node name="ArcticBase_ExteriorShell" type="Node3D" unique_id=26408813]
 
 [node name="Model" parent="." unique_id=305290616 instance=ExtResource("shell")]
+script = ExtResource("mast_rime")
 
 [node name="Antenna_CentralLattice" parent="Model" index="0"]
 layers = 327681
@@ -69,21 +80,27 @@ layers = 327681
 
 [node name="Custom_service_lamp_23_8_1_north" parent="Model" index="4"]
 layers = 327681
+surface_material_override/4 = SubResource("opal")
 
 [node name="Custom_service_lamp_23_8_1_south" parent="Model" index="5"]
 layers = 327681
+surface_material_override/4 = SubResource("opal")
 
 [node name="Custom_service_lamp_32_3_1_north" parent="Model" index="6"]
 layers = 327681
+surface_material_override/4 = SubResource("opal")
 
 [node name="Custom_service_lamp_32_3_1_south" parent="Model" index="7"]
 layers = 327681
+surface_material_override/4 = SubResource("opal")
 
 [node name="Custom_west_cargo_lamp" parent="Model" index="8"]
 layers = 327681
+surface_material_override/4 = SubResource("opal")
 
 [node name="Custom_west_pedestrian_lamp" parent="Model" index="9"]
 layers = 327681
+surface_material_override/4 = SubResource("opal")
 
 [node name="Entrance_Weather_Hood" parent="Model" index="10"]
 layers = 327681
@@ -122,6 +139,9 @@ layers = 327681
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="ShellBody" unique_id=87711671]
 shape = ExtResource("collision")
+
+[node name="CrownCollision" type="CollisionShape3D" parent="ShellBody"]
+shape = ExtResource("crown_collision")
 
 [node name="ExteriorFittings" type="CollisionShape3D" parent="ShellBody"]
 shape = ExtResource("fittings_collision")
@@ -472,7 +492,12 @@ spot_attenuation = 1.3
 spot_angle = 67.0
 spot_angle_attenuation = 1.1
 
+[node name="CrownService" type="MeshInstance3D" parent="."]
+layers = 327681
+mesh = ExtResource("crown_service")
+
 [node name="RoofSeamWindpack" type="MeshInstance3D" parent="."]
+layers = 327681
 mesh = ExtResource("roof_snow")
 material_override = SubResource("windpack")
 

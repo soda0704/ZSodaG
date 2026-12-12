@@ -220,6 +220,11 @@ void sample_route_snow(vec2 point, vec2 dx, vec2 dy, vec4 route, vec2 lane_dx, v
   }
  }
  color += vec3(0.023, 0.025, 0.027) * (1.0 - smoothstep(0.055, 0.24, dot(color, vec3(0.2126, 0.7152, 0.0722))));
+ // Fresh powder settles on ridges. The compacted tread remains colder and smoother.
+ float compact = rut * wear * (1.0 - smoothstep(0.22, 0.68, height));
+ float powder = smoothstep(0.28, 0.76, trace + 0.32 * (height - 0.5)) * (1.0 - rut * wear);
+ color = mix(color, vec3(0.69, 0.74, 0.79), powder * 0.19);
+ roughness = mix(mix(roughness, 0.86, powder * 0.47), 0.38, compact * 0.64);
  normal = normalize(vec3(gradient.x, -gradient.y, 1.0));
  snow_ao = mix(0.90, 1.0, smoothstep(0.12, 0.62, height));
 }
@@ -918,6 +923,9 @@ void fragment() {
  
  
  ALBEDO = mat.albedo_height.rgb * color_map.rgb * macrov;
+ float crust = smoothstep(0.38, 0.83, mat.albedo_height.a) * smoothstep(0.72, 0.98, w_normal.y);
+ roughness = mix(roughness, 0.68, crust * 0.34);
+ ALBEDO *= mix(vec3(1.0), vec3(0.96, 0.985, 1.0), crust);
  vec2 route_point = v_vertex.xz;
  vec2 route_dx = dFdx(route_point);
  vec2 route_dy = dFdy(route_point);

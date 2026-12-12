@@ -13,7 +13,9 @@ float noise(vec3 p) { vec3 i=floor(p); vec3 f=fract(p); f=f*f*(3.0-2.0*f); retur
 void vertex() { world_pos=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; world_normal=normalize(MODEL_NORMAL_MATRIX*NORMAL); }
 void fragment() {
  float grain=noise(world_pos*detail_scale);
- float deposit=smoothstep(snow_threshold-0.08,snow_threshold+0.13,normalize(world_normal).y+(grain-0.5)*0.24);
+ vec3 slope=normalize(world_normal);
+ float lee=dot(slope.xz,vec2(0.93,0.37));
+ float deposit=smoothstep(snow_threshold-0.08,snow_threshold+0.13,slope.y+lee*0.10+(grain-0.5)*0.32);
  vec3 rock_base=rock_color.rgb;
  if (use_rock_texture) {
   vec3 weights=pow(abs(normalize(world_normal)),vec3(4.0));
@@ -25,5 +27,5 @@ void fragment() {
   rock_base*=granite;
  }
  ALBEDO=mix(rock_base*(0.75+grain*0.4),snow_color.rgb*(0.92+grain*0.08),deposit);
- ROUGHNESS=0.96;
+ ROUGHNESS=mix(0.96,0.72+0.16*grain,deposit);
 }

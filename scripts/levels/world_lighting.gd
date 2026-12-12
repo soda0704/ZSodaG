@@ -255,6 +255,10 @@ func _process(delta: float) -> void:
 		_blizzard.advance(camera, _indoor_mix, delta, sheltered)
 		var sun_energy: float = _clear_sun_energy * _blizzard.sunlight_transmission()
 		if not is_equal_approx(_sun.light_energy, sun_energy): _sun.light_energy = sun_energy
+		# Environment scalar edits do not always emit changed. Keep the camera's
+		# quality-specific copy in step with the sky during continuous fades.
+		if _camera_environment.background_energy_multiplier != source.background_energy_multiplier:
+			_camera_environment.background_energy_multiplier = source.background_energy_multiplier
 		_blizzard.set_weather_light(_sun, _camera_environment)
 	# The room's geometry and direct lamps determine its darkness. Crossing a roof
 	# boundary must never change the exposure or ambient of the whole image.

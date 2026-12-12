@@ -129,6 +129,11 @@ func check_weather_darkness(lighting: WorldLighting, sun: DirectionalLight3D, we
 	await settle()
 	var daylight := mean_luminance(await capture("clouds-day"), sky_area)
 	var environment := lighting.source_environment()
+	var day_energy := environment.background_energy_multiplier
+	environment.background_energy_multiplier = 0.0
+	await settle()
+	check(sun.is_visible_in_tree() and mean_luminance(await capture("clouds-black-sky"), sky_area) < 0.025, "black sky suppresses cloud lighting even with the sun enabled")
+	environment.background_energy_multiplier = day_energy
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color.BLACK
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED

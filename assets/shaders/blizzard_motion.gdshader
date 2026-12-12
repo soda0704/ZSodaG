@@ -31,12 +31,12 @@ void process() {
  vec3 sideways=normalize(cross(forward,vec3(0.0,1.0,0.0)));
  float turn=sin(TIME*0.58+p.x*0.09+p.z*0.07);
  vec3 flow=normalize(forward+sideways*turn*mix(0.22,0.64,gust));
- vec3 target=flow*mix(9.0,24.0,gust)*mix(0.65,1.25,CUSTOM.w)+personal*6.0+crosswind*5.0;
+ vec3 target=flow*mix(9.0,24.0,gust)*mix(0.65,1.25,CUSTOM.w)+personal*3.2+crosswind*mix(2.2,4.4,gust);
  vec3 wake=p-wake_center;
  float wake_strength=1.0-smoothstep(1.0,6.0,length(wake));
  target+=vec3(-wake.z,0.15,wake.x)*wake_strength*2.8*sin(TIME*2.0+phase*0.12);
  if (CUSTOM.w < 0.23 && abs(p.y-ground_height)<3.0) {
-  target.y=clamp((ground_height+0.5-p.y)*5.0+crosswind.y,-4.0,4.0);
+  target.y=clamp((ground_height+0.20+0.32*CUSTOM.w/0.23-p.y)*5.0+crosswind.y,-4.0,4.0);
  }
  VELOCITY=mix(VELOCITY,target,1.0-exp(-DELTA*4.0));
  CUSTOM.xyz=VELOCITY;

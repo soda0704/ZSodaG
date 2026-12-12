@@ -25,7 +25,8 @@ void fragment(){
  // Internal cracks modulate pale glacial ice, rather than becoming black painted veins.
  vec3 blue=mix(vec3(.38,.50,.53),vec3(.65,.74,.76),sqrt(clamp(value,0.0,1.0)))*.92;
  if(rock_mode){blue=ice*vec3(.72,.76,.78);}
- float coat=clamp(COLOR.r*smoothstep(.25,.82,n.y),0.0,1.0);
+ float drift=dot(n.xz,vec2(.93,.37))*.10+(packed.g-.5)*.22;
+ float coat=clamp(COLOR.r*smoothstep(.25,.82,n.y+drift),0.0,1.0);
  ALBEDO=mix(blue,powder,coat);
  ROUGHNESS=mix(clamp(rough*.72+.08,rock_mode ? .65 : .12,.85),packed.a,coat);
  SPECULAR=mix(.34,.22,coat);

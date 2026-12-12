@@ -38,6 +38,7 @@ void vertex() {
 }
 
 void fragment() {
+	if (sky_light <= 0.0 && max(max(solar_radiance.r, solar_radiance.g), solar_radiance.b) <= 0.0) { discard; }
 	vec3 view_ray = (INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, 1.0, 1.0)).xyz;
 	vec3 ray = normalize(mat3(INV_VIEW_MATRIX) * view_ray);
 	if (ray.y < 0.034) { discard; }
@@ -66,6 +67,9 @@ void fragment() {
 			// A second frequency erodes the edges while the low-frequency volume
 			// keeps large banks coherent near the horizon.
 			vec3 erosion_uv = vec3(point.z, point.y, -point.x) * CLOUD_SHAPE_SCALE * 4.6 + vec3(0.21, 0.47, 0.33);
+			// Small curls travel faster than the bank; vertical mixing reshapes its edge.
+			erosion_uv.xz -= vec2(wind_direction.y, -wind_direction.x) * TIME * 0.004;
+			erosion_uv.y += 0.034 * sin(TIME * 0.094 + point.x * 0.002);
 			float detail = textureLod(cloud_noise, erosion_uv, 0.0).r;
 			float erosion = mix(0.006, 0.124, 1.0 - smoothstep(0.23, 0.74, detail));
 			float density = max(body - erosion * envelope, 0.0) * weather.y;
@@ -78,7 +82,9 @@ void fragment() {
 			float height = (point.y - CLOUD_BASE) / (CLOUD_TOP - CLOUD_BASE);
 			vec3 diffuse_sky = sky_tint * sky_light * mix(0.21, 0.63, height) * mix(0.72, 1.0, lit);
 			vec3 sunlight = solar_radiance * (0.060 + lit * phase * mix(0.74, 1.13, height));
-			vec3 scattered = diffuse_sky + sunlight;
+			float core = smoothstep(0.015, 0.21, density);
+			vec3 scattered = diffuse_sky * mix(vec3(1.0), vec3(0.74, 0.82, 0.92), core)
+				+ sunlight * mix(1.08, 0.90, core);
 			float opacity = 1.0 - exp(-step_length * density * extinction);
 			color += transmission * opacity * scattered;
 			transmission *= 1.0 - opacity;

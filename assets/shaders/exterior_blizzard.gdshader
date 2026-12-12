@@ -39,7 +39,7 @@ vec3 lamp_scatter(vec3 camera, vec3 ray, float surface_distance) {
   // Integrate over the illuminated pocket of air, clipped at the visible surface.
   float illuminated_air = smoothstep(-0.64, 0.52, (surface_distance - along_ray) / radius);
   float transmitted = exp(-along_ray / mix(67.0, 40.0, gust));
-  float glow = (exp(-spread * 2.8) * 0.82 + exp(-spread * 0.77) * 0.18);
+  float glow = (exp(-spread * 8.0) * 0.74 + exp(-spread * 1.42) * 0.44 + exp(-spread * 0.60) * 0.09);
   scatter += lamp_color_energy[i].rgb * (glow * illuminated_air * transmitted * lamp_color_energy[i].a);
  }
  return scatter;
@@ -96,7 +96,9 @@ void fragment() {
  float bands = smoothstep(-0.55, 0.95, sin(drift + sin(crosswind) * 1.28) * 0.69
   + sin(0.58 * drift - crosswind * 0.61) * 0.31);
  float ground_fog = exp(-max(midpoint.y - ground_height, 0.0) * 0.67);
- float density = 1.0 + ground_fog * mix(0.10, 0.29, gust) * bands;
+ // Narrow spindrift filaments travel inside broader, slower gust fronts.
+ float ribbon = smoothstep(-0.4, 0.85, sin(crosswind * 4.7 + drift * 0.72 + bands * 2.1));
+ float density = mix(0.91, 1.0, bands) + ground_fog * mix(0.12, 0.29, gust) * bands * (0.45 + 0.55 * ribbon);
  // Keep a little contrast beyond the near snow curtain between gusts.
  // The remaining transmission falls off with distance, including at the horizon.
  float snow_curtain = smoothstep(curtain_start, visibility_distance, outdoors * density);
@@ -114,7 +116,10 @@ void fragment() {
  float elevation = smoothstep(-0.3, 0.45, direction.y);
  vec3 low_color = storm_color * vec3(0.76, 0.82, 0.89);
  vec3 sky_color = storm_color * vec3(0.88, 0.92, 0.97);
- ALBEDO = mix(low_color, sky_color, elevation) * diffuse_weather_light;
+ // Fade local structure before the horizon to avoid projecting stripes onto the sky.
+ float local_weight = (1.0 - smoothstep(14.0, 42.0, distance_to_surface)) * (1.0 - smoothstep(0.02, 0.32, ray.y));
+ float veil = 0.94 + local_weight * ((bands - 0.5) * 0.13 + 0.075 * ribbon * ground_fog);
+ ALBEDO = mix(low_color, sky_color, elevation) * diffuse_weather_light * veil;
  if (fog > 0.001 && lamp_count > 0) {
   ALBEDO += lamp_scatter(CAMERA_POSITION_WORLD, ray, distance_to_surface);
  }

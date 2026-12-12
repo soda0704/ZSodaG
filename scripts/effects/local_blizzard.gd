@@ -154,10 +154,13 @@ func set_weather_light(sun: DirectionalLight3D, environment: Environment) -> voi
 	var solar_radiance := Vector3.ZERO
 	if sun.is_visible_in_tree() and sun.light_energy > 0.0:
 		var color := sun.light_color.srgb_to_linear()
-		var direct := sun.light_energy * smoothstep(-0.03, 0.19, direction.y)
+		# The sky may already be black while the directional light is still enabled.
+		var sky_energy := 0.0
+		if environment.background_mode == Environment.BG_SKY and environment.sky != null:
+			sky_energy = clampf(environment.background_energy_multiplier / REFERENCE_SKY_ENERGY, 0.0, 1.4)
+		var direct := sun.light_energy * smoothstep(0.0, 0.19, direction.y) * minf(sky_energy, 1.0)
 		solar_radiance = Vector3(color.r, color.g, color.b) * direct
-		if environment.background_mode == Environment.BG_SKY:
-			sky_light = smoothstep(-0.15, 0.16, direction.y) * clampf(environment.background_energy_multiplier / REFERENCE_SKY_ENERGY, 0.0, 1.4)
+		sky_light = smoothstep(0.0, 0.16, direction.y) * sky_energy * smoothstep(0.0, 0.28, sun.light_energy)
 	if direction != _last_sun_direction:
 		_last_sun_direction = direction
 		_cloud_material.set_shader_parameter("sun_direction", direction)
