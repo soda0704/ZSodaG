@@ -21,6 +21,10 @@ var _cloud_material: ShaderMaterial
 var _cloud_quad: MeshInstance3D
 var _cloud_wind: Vector2
 var _storm_cloud_weight := 0.0
+var _last_cloud_weight := -1.0
+var _last_fog_color := Color(-1.0, -1.0, -1.0, -1.0)
+var _last_sun_direction := Vector3.INF
+var _last_weather_light := Vector4.INF
 var _camera: Camera3D
 var _pedestrian_portal: AcousticPortal
 var _last_position := Vector3.ZERO
@@ -44,9 +48,18 @@ func _ready() -> void:
 	fog_material.render_priority = 126
 	fog_material.shader = preload("res://assets/shaders/exterior_blizzard.gdshader")
 	# Current upper-floor footprint, in base-local coordinates; both passes share it.
+	var room_min := PackedVector3Array([Vector3(-38.15,-3,-10.1),Vector3(-9.4,-3,-9.3),Vector3(9.85,-3,-10.1),Vector3(-10.1,-3,-27.55),Vector3(-10.1,-3,9.85),Vector3(-10.55,-3,-2.72),Vector3(7.65,-3,-2.72),Vector3(-2.72,-3,-10.55),Vector3(-2.72,-3,7.65)])
+	var room_max := PackedVector3Array([Vector3(-9.85,6.45,10.1),Vector3(9.3,9.05,9.3),Vector3(35.55,6.45,10.1),Vector3(10.1,6.45,-9.85),Vector3(10.1,6.45,27.55),Vector3(-7.65,8.95,2.72),Vector3(10.55,8.95,2.72),Vector3(2.72,8.95,-7.65),Vector3(2.72,8.95,10.55)])
+	var lower := room_min[0]
+	var upper := room_max[0]
+	for index in range(1, room_min.size()):
+		lower = lower.min(room_min[index])
+		upper = upper.max(room_max[index])
 	for material: ShaderMaterial in [fog_material, snow_material]:
-		material.set_shader_parameter("clear_min", PackedVector3Array([Vector3(-38.15,-3,-10.1),Vector3(-9.4,-3,-9.3),Vector3(9.85,-3,-10.1),Vector3(-10.1,-3,-27.55),Vector3(-10.1,-3,9.85),Vector3(-10.55,-3,-2.72),Vector3(7.65,-3,-2.72),Vector3(-2.72,-3,-10.55),Vector3(-2.72,-3,7.65)]))
-		material.set_shader_parameter("clear_max", PackedVector3Array([Vector3(-9.85,6.45,10.1),Vector3(9.3,9.05,9.3),Vector3(35.55,6.45,10.1),Vector3(10.1,6.45,-9.85),Vector3(10.1,6.45,27.55),Vector3(-7.65,8.95,2.72),Vector3(10.55,8.95,2.72),Vector3(2.72,8.95,-7.65),Vector3(2.72,8.95,10.55)]))
+		material.set_shader_parameter("clear_min", room_min)
+		material.set_shader_parameter("clear_max", room_max)
+		material.set_shader_parameter("clear_bounds_min", lower)
+		material.set_shader_parameter("clear_bounds_max", upper)
 		material.set_shader_parameter("base_inverse", base.global_transform.affine_inverse())
 	fog_quad = MeshInstance3D.new()
 	fog_quad.name = "ExteriorFog"
@@ -100,7 +113,11 @@ func advance(camera: Camera3D, indoor_mix: float, delta: float, sheltered: bool)
 	_wind_material.set_shader_parameter("ground_height", _ground_height)
 	_wind_material.set_shader_parameter("wake_center", wake)
 	_wind_material.set_shader_parameter("gust", gust)
-	snow_material.set_shader_parameter("haze_color", fog_color)
+	if fog_color != _last_fog_color:
+		_last_fog_color = fog_color
+		snow_material.set_shader_parameter("haze_color", fog_color)
+		fog_material.set_shader_parameter("storm_color", fog_color)
+		_cloud_material.set_shader_parameter("storm_color", fog_color)
 	if not is_instance_valid(_pedestrian_portal):
 		_pedestrian_portal = get_tree().get_first_node_in_group("pedestrian_weather_portal") as AcousticPortal
 	var open_amount := 0.0
@@ -117,7 +134,6 @@ func advance(camera: Camera3D, indoor_mix: float, delta: float, sheltered: bool)
 	fog_quad.global_position = point
 	fog_quad.visible = enabled
 	fog_material.set_shader_parameter("visibility_distance", visibility_distance())
-	fog_material.set_shader_parameter("storm_color", fog_color)
 	fog_material.set_shader_parameter("ground_height", _ground_height)
 	fog_material.set_shader_parameter("gust", gust)
 	_lamp_poll -= delta
@@ -126,9 +142,10 @@ func advance(camera: Camera3D, indoor_mix: float, delta: float, sheltered: bool)
 		_update_fog_lights(point)
 	_storm_cloud_weight = move_toward(_storm_cloud_weight, float(enabled), delta / 2.4)
 	_cloud_quad.global_position = point
-	_cloud_material.set_shader_parameter("storm_weight", _storm_cloud_weight)
-	_cloud_material.set_shader_parameter("storm_color", fog_color)
 	var shadow_strength := cloud_shadow_strength * lerpf(1.0, 0.60, _storm_cloud_weight)
+	if _storm_cloud_weight != _last_cloud_weight:
+		_last_cloud_weight = _storm_cloud_weight
+		_cloud_material.set_shader_parameter("storm_weight", _storm_cloud_weight)
 	RenderingServer.global_shader_parameter_set(&"arctic_cloud_weather", Vector4(_cloud_wind.x, _cloud_wind.y, _storm_cloud_weight, shadow_strength))
 
 func set_weather_light(sun: DirectionalLight3D, environment: Environment) -> void:
@@ -141,7 +158,13 @@ func set_weather_light(sun: DirectionalLight3D, environment: Environment) -> voi
 		solar_radiance = Vector3(color.r, color.g, color.b) * direct
 		if environment.background_mode == Environment.BG_SKY:
 			sky_light = smoothstep(-0.15, 0.16, direction.y) * clampf(environment.background_energy_multiplier / REFERENCE_SKY_ENERGY, 0.0, 1.4)
-	_cloud_material.set_shader_parameter("sun_direction", direction)
+	if direction != _last_sun_direction:
+		_last_sun_direction = direction
+		_cloud_material.set_shader_parameter("sun_direction", direction)
+	var weather_light := Vector4(solar_radiance.x, solar_radiance.y, solar_radiance.z, sky_light)
+	if weather_light == _last_weather_light:
+		return
+	_last_weather_light = weather_light
 	_cloud_material.set_shader_parameter("solar_radiance", solar_radiance)
 	_cloud_material.set_shader_parameter("sky_light", sky_light)
 	var diffuse_light := sky_light * 0.88 + solar_radiance.dot(Vector3(0.2126, 0.7152, 0.0722)) * 0.11

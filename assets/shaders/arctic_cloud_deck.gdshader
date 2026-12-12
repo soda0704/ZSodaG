@@ -60,13 +60,13 @@ void fragment() {
 		for (int i = 0; i < cloud_steps; i++) {
 			float distance = entry + (float(i) + angular_offset) * step_length;
 			vec3 point = origin + ray * distance;
-			float body = cloud_density(cloud_noise, point, weather.x, 0.0);
-			if (body <= 0.001) { continue; }
+			float envelope = cloud_height_profile(point.y);
+			float body = cloud_density_at_height(cloud_noise, point, weather.x, 0.0, envelope);
+			if (body <= 0.001 || (body - 0.006 * envelope) * weather.y <= 0.001) { continue; }
 			// A second frequency erodes the edges while the low-frequency volume
 			// keeps large banks coherent near the horizon.
 			vec3 erosion_uv = vec3(point.z, point.y, -point.x) * CLOUD_SHAPE_SCALE * 4.6 + vec3(0.21, 0.47, 0.33);
 			float detail = textureLod(cloud_noise, erosion_uv, 0.0).r;
-			float envelope = cloud_height_profile(point.y);
 			float erosion = mix(0.006, 0.124, 1.0 - smoothstep(0.23, 0.74, detail));
 			float density = max(body - erosion * envelope, 0.0) * weather.y;
 			if (density <= 0.001) { continue; }
@@ -91,5 +91,6 @@ void fragment() {
 	float overcast_opacity = (1.0 - cloud_opacity) * backdrop;
 	vec3 overcast_light = storm_color * (0.62 * sky_light) + solar_radiance * 0.11;
 	ALPHA = cloud_opacity + overcast_opacity;
+	if (ALPHA <= 0.0) { discard; }
 	ALBEDO = (color * horizon + overcast_light * overcast_opacity) / max(ALPHA, 0.001);
 }

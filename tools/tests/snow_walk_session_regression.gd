@@ -6,6 +6,7 @@ var output := "res://tools/.local/snow-material-review/captures/"
 const Plan = preload("res://scripts/network/level_load_plan.gd")
 const SnowDriftProfile := preload("res://scripts/effects/snow_drift_profile.gd")
 const SnowDeformation := preload("res://scripts/effects/snow_deformation.gd")
+const SnowRouteLayout := preload("res://scripts/effects/snow_route_layout.gd")
 func _initialize() -> void:
 	var prefix := "user://snow_session_%d" % OS.get_process_id()
 	ProjectSettings.set_setting(BaseGameplayController.TEST_SAVE_PATH_SETTING,prefix+".cfg")
@@ -165,10 +166,14 @@ func run() -> void:
 	var start:=Vector3(-94,0,95);start.y=terrain.data.get_height(start)+0.1
 	actor.teleport_authoritative(start,0)
 	var reached:=true
-	for segment in range(11, -1, -1):
-		var t := segment / 12.0
-		var x := lerpf(-38.8, -94.0, t) - sin(t * TAU) * 7.5 + sin(t * TAU * 2.0) * 2.1
-		var target := Vector3(x, 0.0, lerpf(3.0, 95.0, t))
+	var waypoints: Array[Vector3] = []
+	for segment in range(11, 0, -1):
+		var z := lerpf(3.0, 95.0, segment / 12.0)
+		waypoints.append(Vector3(SnowRouteLayout.center_x(z), 0.0, z))
+	# Approach outside the frame and cross the doorway along its normal.
+	waypoints.append(Vector3(-42.25, 0.0, 3.05))
+	waypoints.append(Vector3(-37.1, 0.0, 3.05))
+	for target in waypoints:
 		for frame in 650:
 			var delta:=target-actor.global_position;delta.y=0
 			if delta.length()<0.6:break

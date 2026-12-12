@@ -21,9 +21,9 @@ var _last_touch: Array[int] = []
 var _last_activity: Array[float] = []
 var _origins := PackedVector2Array()
 var _order := 0
-var _dirty := false
+var _dirty_layers := 0
 var _atlas := Image.create_empty(RESOLUTION * 4, RESOLUTION * 3, false, Image.FORMAT_RGBA8)
-var texture := ImageTexture.create_from_image(_atlas)
+var texture := Texture2DArray.new()
 var _last_clock_tick := -1
 var _last_upload := -1.0
 var _stamp_time := 0
@@ -32,6 +32,11 @@ var _stamp_clock := 0.0
 func _init() -> void:
 	_origins.resize(TILE_COUNT)
 	_origins.fill(Vector2(1000000.0, 1000000.0))
+	var blank := Image.create_empty(RESOLUTION, RESOLUTION, false, Image.FORMAT_RGBA8)
+	var layers: Array[Image] = []
+	layers.resize(TILE_COUNT)
+	layers.fill(blank)
+	texture.create_from_images(layers)
 
 func push_snow(from: Vector3, to: Vector3, timestamp: float, width: float = 0.58) -> void:
 	_stamp_clock = timestamp
@@ -82,6 +87,7 @@ func _stamp(point: Vector2, direction: Vector2, width: float) -> void:
 		for tile_x in range(min_tile.x, max_tile.x + 1):
 			var key := Vector2i(tile_x, tile_y)
 			var slot := _tile(key)
+			_dirty_layers |= 1 << slot
 			var local := (point - _origins[slot]) / PIXEL_SIZE
 			var atlas_origin := _atlas_origin(slot)
 			for y in range(maxi(0, floori(local.y - radius_pixels)), mini(RESOLUTION, ceili(local.y + radius_pixels))):
@@ -112,8 +118,6 @@ func _stamp(point: Vector2, direction: Vector2, width: float) -> void:
 					var age := (_stamp_time - previous_tick) & 65535
 					var remaining := 1.0 - smoothstep(26.0, float(TRACE_LIFETIME), float(age))
 					_atlas.set_pixelv(pixel, Color(maxf(previous.r * remaining, groove), maxf(previous.g * remaining, bank), low, high))
-	_dirty = true
-
 func flush(material: Terrain3DMaterial, clock: float = 0.0) -> void:
 	var tick := floori(clock * 4.0)
 	var expired := false
@@ -125,9 +129,13 @@ func flush(material: Terrain3DMaterial, clock: float = 0.0) -> void:
 				_keys[slot] = EMPTY_TILE
 				_origins[slot] = Vector2(EMPTY_TILE) * TILE_METRES
 				expired = true
-	var upload := _dirty and (clock < _last_upload or clock - _last_upload >= 1.0 / 30.0)
+	var upload := _dirty_layers != 0 and (clock < _last_upload or clock - _last_upload >= 1.0 / 30.0)
 	if upload:
-		texture.update(_atlas)
+		# Upload the touched tiles only. Their byte layout and eviction stay identical.
+		for slot in _keys.size():
+			if (_dirty_layers & (1 << slot)) != 0:
+				texture.update_layer(_atlas.get_region(Rect2i(_atlas_origin(slot), Vector2i.ONE * RESOLUTION)), slot)
+		_dirty_layers = 0
 		_last_upload = clock
 	if upload or expired:
 		var active_end := _keys.size()
@@ -135,5 +143,3 @@ func flush(material: Terrain3DMaterial, clock: float = 0.0) -> void:
 			active_end -= 1
 		material.set_shader_param("snow_tile_origins", _origins)
 		material.set_shader_param("snow_tile_count", active_end)
-	if upload:
-		_dirty = false

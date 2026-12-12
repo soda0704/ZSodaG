@@ -7,17 +7,44 @@ uniform float diffuse_weather_light = 1.0;
 uniform mat4 base_inverse;
 uniform vec3 clear_min[9];
 uniform vec3 clear_max[9];
+uniform vec3 clear_bounds_min;
+uniform vec3 clear_bounds_max;
 uniform mat4 threshold_inverse;
 uniform float threshold_openness = 0.0;
 uniform float threshold_gust = 0.0;
-varying vec3 world_point;
-varying float flake_seed;
-varying float camera_distance;
+varying flat float flake_seed;
+varying flat float camera_distance;
+varying flat float weather_mask;
+
+float particle_exposure(vec3 point) {
+ vec3 p = (base_inverse * vec4(point, 1.0)).xyz;
+ bool inside = p.y < -8.0;
+ if (!inside && all(greaterThan(p, clear_bounds_min)) && all(lessThan(p, clear_bounds_max))) {
+  for (int i = 0; i < 9; i++) {
+   if (all(greaterThan(p, clear_min[i])) && all(lessThan(p, clear_max[i]))) {
+    inside = true;
+    break;
+   }
+  }
+ }
+ if (!inside) { return 1.0; }
+ if (threshold_openness <= 0.01) { return 0.0; }
+ vec3 sill = (threshold_inverse * vec4(point, 1.0)).xyz;
+ float width = abs(sill.x - 0.16 * max(sill.z, 0.0));
+ float slit = 0.78 * threshold_openness;
+ float throat = 1.0 - smoothstep(slit * 0.64, slit, width);
+ float penetration = mix(0.78, 1.46, threshold_gust);
+ float floorward = smoothstep(0.015, 0.09, sill.y) * (1.0 - smoothstep(0.18, 0.53, sill.y));
+ float inward = smoothstep(-0.2, 0.0, sill.z) * (1.0 - smoothstep(0.15, penetration, sill.z));
+ return throat * floorward * inward * threshold_openness * mix(0.43, 0.82, threshold_gust);
+}
+
 void vertex() {
- world_point=MODEL_MATRIX[3].xyz;
+ vec3 world_point=MODEL_MATRIX[3].xyz;
  flake_seed=INSTANCE_CUSTOM.w;
  vec3 center=(VIEW_MATRIX*vec4(world_point,1.0)).xyz;
  camera_distance=length(center);
+ weather_mask = particle_exposure(world_point);
  vec3 velocity=INSTANCE_CUSTOM.xyz;
  vec3 motion=(VIEW_MATRIX*vec4(velocity/16.0,0.0)).xyz;
  vec2 projected=motion.xy+center.xy*motion.z/max(-center.z,0.5);
@@ -36,11 +63,7 @@ void vertex() {
  VERTEX.xy=offset*scale;
 }
 void fragment() {
- vec3 p=(base_inverse*vec4(world_point,1.0)).xyz;
- bool inside=p.y< -8.0;
- for(int i=0;i<9;i++) {
-  inside=inside||(all(greaterThan(p,clear_min[i]))&&all(lessThan(p,clear_max[i])));
- }
+ if (weather_mask <= 0.0 || camera_distance <= 0.12 || camera_distance >= 20.0) { discard; }
  vec2 q=(UV-0.5)*2.0;
  float centerline=sin(q.x*3.0+flake_seed*23.0)*0.08;
  float profile=(q.y-centerline)*2.5;
@@ -54,17 +77,6 @@ void fragment() {
  ALBEDO=snow*0.16;
  EMISSION=snow*mix(0.65,0.95,1.0-smoothstep(1.0,6.0,camera_distance))*diffuse_weather_light;
  ROUGHNESS=1.0;
- float weather_mask = float(!inside);
- if (inside && threshold_openness > 0.01) {
-  vec3 sill = (threshold_inverse * vec4(world_point, 1.0)).xyz;
-  float width = abs(sill.x - 0.16 * max(sill.z, 0.0));
-  float slit = 0.78 * threshold_openness;
-  float throat = 1.0 - smoothstep(slit * 0.64, slit, width);
-  float penetration = mix(0.78, 1.46, threshold_gust);
-  float floorward = smoothstep(0.015, 0.09, sill.y) * (1.0 - smoothstep(0.18, 0.53, sill.y));
-  float inward = smoothstep(-0.2, 0.0, sill.z) * (1.0 - smoothstep(0.15, penetration, sill.z));
-  weather_mask = throat * floorward * inward * threshold_openness * mix(0.43, 0.82, threshold_gust);
- }
  ALPHA=weather_mask*shape*opacity*near_fade*far_fade*brightness;
 }
 void light() {

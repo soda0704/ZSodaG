@@ -98,6 +98,29 @@ func get_tree_lamp() -> SpotLight3D:
 		if lamp.name == &"WestYardLight": return lamp as SpotLight3D
 	return null
 
+func check_blowing_snow_layer(base: Node3D, lighting: WorldLighting, weather: Node3D) -> void:
+	var origin := actor.camera.global_position
+	var raised := marker(base, origin + Vector3(5, 8, -43), 2.0)
+	var low := marker(base, origin + Vector3(-5, 0, -43), 2.0)
+	var raised_pixel := actor.camera.unproject_position(raised.global_position)
+	var low_pixel := actor.camera.unproject_position(low.global_position)
+	lighting.set_process(false)
+	weather._elapsed = 0.0
+	lighting._process(0.01)
+	var lull := await capture("blowing-snow-lull")
+	weather._elapsed = 6.8
+	lighting._process(0.01)
+	var gust := await capture("blowing-snow-gust")
+	var raised_lull := red_at(lull, raised_pixel)
+	var raised_gust := red_at(gust, raised_pixel)
+	var low_lull := red_at(lull, low_pixel)
+	print("RESULT high silhouette lull=", raised_lull, " gust=", raised_gust, " low in lull=", low_lull)
+	check(raised_lull > maxf(raised_gust, low_lull) + 0.07 and raised_gust < 0.04 and low_lull < 0.04,
+		"calm air reveals the upper silhouette while blowing snow still hides the ground")
+	raised.queue_free()
+	low.queue_free()
+	lighting.set_process(true)
+
 func check_weather_darkness(lighting: WorldLighting, sun: DirectionalLight3D, weather: Node3D) -> void:
 	actor.get_node("PlayerUI").hide()
 	actor.get_node("PlayerUI/CameraPostProcess").effect_enabled = false
@@ -190,8 +213,9 @@ func run() -> void:
 	weather._elapsed=6.8;lighting._process(.01)
 	check(is_equal_approx(calm, weather.calm_visibility) and calm - weather.visibility_distance() > 7.0,"a strong gust reduces visibility by more than seven meters")
 	check(sun.light_energy < calm_sun * 0.70,"strong gusts reduce hard direct sunlight")
-	lighting.set_process(true)
 	near.queue_free();far.queue_free();transparent_far.queue_free()
+	await process_frame
+	await check_blowing_snow_layer(base, lighting, weather)
 	actor.get_node("PlayerUI/CameraPostProcess").effect_enabled=true
 	actor.teleport_authoritative(Vector3(-53.7224,2.02075,37.8333),0)
 	actor.camera.look_at(Vector3(-17,2.5,1))

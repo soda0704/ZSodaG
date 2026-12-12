@@ -192,17 +192,23 @@ func run() -> void:
 			snow.flush(terrain.material, tracks._clock)
 			var tile := Vector2i((Vector2(finish.x, finish.z) / 16.0).floor())
 			check(snow._keys.has(tile), "walking writes deformation at %s" % origin)
-		var deformation: Image = tracks._snow_deformation.texture.get_image()
 		var groove := false
 		var bank := false
-		for y in deformation.get_height():
-			for x in deformation.get_width():
-				var point := deformation.get_pixel(x, y)
-				groove = groove or point.r > 0.8
-				bank = bank or point.g > 0.4
+		var snow = tracks._snow_deformation
+		snow.flush(terrain.material, tracks._clock + 0.04)
+		var layers_match := true
+		for slot in snow._keys.size():
+			var deformation: Image = snow.texture.get_layer_data(slot)
+			var tile: Vector2i = snow._atlas_origin(slot)
+			layers_match = layers_match and deformation.get_data() == snow._atlas.get_region(Rect2i(tile, deformation.get_size())).get_data()
+			if groove and bank: continue
+			for y in deformation.get_height():
+				for x in deformation.get_width():
+					var point := deformation.get_pixel(x, y)
+					groove = groove or point.r > 0.8
+					bank = bank or point.g > 0.4
 				if groove and bank: break
-			if groove and bank: break
-		check(groove and bank, "the uploaded terrain atlas contains grooves and displaced banks")
+		check(groove and bank and layers_match, "the uploaded snow layers match the CPU tiles including grooves and banks")
 		# Use an actual drift and cross a boundary shared by two high-resolution grids.
 		var drift := Vector3(57, 0, -60)
 		tracks._actors.clear()
@@ -212,8 +218,7 @@ func run() -> void:
 			actor.global_position = contact
 			await physics_frame
 			tracks._sample(actor, false)
-		var snow = tracks._snow_deformation
-		snow.flush(terrain.material, tracks._clock + 0.05)
+		snow.flush(terrain.material, tracks._clock + 0.08)
 		var viewer := Vector3(57, terrain.data.get_height(Vector3(57, 0, -58)) + 0.04, -58)
 		actor.teleport_authoritative(viewer, 0)
 		actor.head.look_at(Vector3(57, terrain.data.get_height(Vector3(57, 0, -64)), -64))

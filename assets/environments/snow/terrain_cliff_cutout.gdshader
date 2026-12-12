@@ -3,7 +3,7 @@
 shader_type spatial;
 
 #include "res://assets/shaders/arctic_cloud_light.gdshaderinc"
-uniform sampler2D snow_deformation : filter_linear, repeat_disable;
+uniform sampler2DArray snow_deformation : filter_linear, repeat_disable;
 uniform sampler2D interactive_snow_depth : filter_linear, repeat_disable;
 uniform sampler2D entry_snow_depth : filter_linear, repeat_disable;
 uniform float garage_sky_aperture = 0.0;
@@ -27,22 +27,21 @@ vec3 rounded_snow_profile(vec2 uv) {
   (northwest + northeast - southwest - southeast) / 3.36) * INTERACTIVE_SNOW_DEPTH_RANGE;
 }
 
-vec2 snow_contact_uv(vec2 point) {
+vec3 snow_contact_uv(vec2 point) {
  for (int slot = 0; slot < snow_tile_count; slot++) {
   vec2 local = (point - snow_tile_origins[slot]) / 16.0;
   if (all(greaterThanEqual(local, vec2(0.0))) && all(lessThan(local, vec2(1.0)))) {
-   vec2 tile = vec2(float(slot % 4), float(slot / 4));
-   return (tile + clamp(local, vec2(0.5 / 192.0), vec2(1.0 - 0.5 / 192.0))) / vec2(4.0, 3.0);
+   return vec3(clamp(local, vec2(0.5 / 192.0), vec2(1.0 - 0.5 / 192.0)), float(slot));
   }
  }
- return vec2(-1.0);
+ return vec3(-1.0);
 }
 
 float snow_contact_height(vec2 contact) {
  return contact.g * (1.0 - contact.r) * 0.19 - contact.r * 0.27;
 }
 
-vec2 aged_snow_texel(ivec2 pixel) {
+vec2 aged_snow_texel(ivec3 pixel) {
  vec4 value = texelFetch(snow_deformation, pixel, 0);
  if (value.r + value.g < 0.001) { return vec2(0.0); }
  vec2 time_bytes = round(value.ba * 255.0);
@@ -50,21 +49,22 @@ vec2 aged_snow_texel(ivec2 pixel) {
  return value.rg * (1.0 - smoothstep(26.0, 42.0, age));
 }
 
-vec2 read_snow_contact(vec2 atlas_uv) {
- vec2 texel = atlas_uv * vec2(textureSize(snow_deformation, 0)) - 0.5;
- ivec2 tile_start = ivec2(floor((texel + 0.5) / 192.0)) * 192;
- ivec2 tile_end = tile_start + 191;
- ivec2 lower = clamp(ivec2(floor(texel)), tile_start, tile_end);
- ivec2 upper = clamp(ivec2(floor(texel)) + 1, tile_start, tile_end);
+vec2 read_snow_contact(vec3 uv) {
+ int layer = int(uv.z);
+ ivec2 size = textureSize(snow_deformation, 0).xy;
+ vec2 texel = uv.xy * vec2(size) - 0.5;
+ ivec2 pixel = ivec2(floor(texel));
+ ivec2 lower = clamp(pixel, ivec2(0), size - 1);
+ ivec2 upper = clamp(pixel + 1, ivec2(0), size - 1);
  vec2 ratio = fract(texel);
- vec2 north = mix(aged_snow_texel(lower), aged_snow_texel(ivec2(upper.x, lower.y)), ratio.x);
- vec2 south = mix(aged_snow_texel(ivec2(lower.x, upper.y)), aged_snow_texel(upper), ratio.x);
+ vec2 north = mix(aged_snow_texel(ivec3(lower, layer)), aged_snow_texel(ivec3(upper.x, lower.y, layer)), ratio.x);
+ vec2 south = mix(aged_snow_texel(ivec3(lower.x, upper.y, layer)), aged_snow_texel(ivec3(upper, layer)), ratio.x);
  return mix(north, south, ratio.y);
 }
 
 vec2 snow_contact_at(vec2 point) {
- vec2 uv = snow_contact_uv(point);
- return uv.x >= 0.0 ? read_snow_contact(uv) : vec2(0.0);
+ vec3 uv = snow_contact_uv(point);
+ return uv.z >= 0.0 ? read_snow_contact(uv) : vec2(0.0);
 }
 
 // The terrain grid resolves broad settling. Fine walls and banks are shaded per pixel.
@@ -110,6 +110,7 @@ uniform float entry_snow_patch_density : hint_range(0.4,2.0) = 1.0;
 uniform float entry_snow_dark_lift : hint_range(0.0,0.3) = 0.0;
 uniform float entry_snow_groove_softening : hint_range(0.0,0.25) = 0.0;
 uniform bool route_snow_polyhaven = false;
+uniform float portal_ice_strength : hint_range(0.0, 1.0) = 1.0;
 uniform sampler2D route_snow_mask : filter_linear, repeat_disable;
 uniform sampler2D route_snow_03_albedo_height : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D route_snow_03_normal_roughness : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -448,8 +449,6 @@ void vertex() {
  v_vertex.x = 0. / 0.;
  } else { 
  
- ivec3 coord_a = get_index_coord(start_pos,  1 );
- ivec3 coord_b = get_index_coord(end_pos,  1 );
  float coarse_filter = max(_vertex_spacing, 0.9);
  if (fine_snow_mesh && v_region.z >= 0 && !hole) {
   vec2 cell = floor(start_pos);
@@ -487,7 +486,11 @@ void vertex() {
    v_ground_height = mix(v_ground_height, coarse.x, join);
   }
  } else {
-  float ground = mix(texelFetch(_height_maps, coord_a, 0).r, texelFetch(_height_maps, coord_b, 0).r, vertex_lerp);
+  float ground = texelFetch(_height_maps, v_region, 0).r;
+  if (vertex_lerp > 0.0 && any(notEqual(start_pos, end_pos))) {
+   ivec3 end_region = get_index_coord(end_pos, 1);
+   ground = mix(ground, texelFetch(_height_maps, end_region, 0).r, vertex_lerp);
+  }
   v_ground_height = ground;
   v_vertex.y = ground;
   if (v_region.z >= 0 && !hole) {
@@ -660,17 +663,37 @@ vec3 polar_stream_sample(vec2 p) {
 }
 
 void extra_polar_surfaces(vec3 p, out float bed, out float coast) {
- bed=0.0;coast=0.0;
- { vec2 q=(p.xz-vec2(105.0,95.0))/vec2(32.0,12.0);float a=atan(q.y,q.x);float r=length(q)*(1.0+.12*sin(a*3.0+0.0)+.07*sin(a*5.0));float area=1.0-smoothstep(1.1,1.5,r);bed=max(bed,area*(1.0-smoothstep(-2.81406993865967,-2.58406993865967,p.y)));coast=max(coast,area*smoothstep(-2.78406993865967,-2.60406993865967,p.y)*(1.0-smoothstep(-2.36406993865967,-1.66406993865967,p.y))); }
- { vec2 q=(p.xz-vec2(-215.0,90.0))/vec2(17.0,31.0);float a=atan(q.y,q.x);float r=length(q)*(1.0+.12*sin(a*3.0+1.0)+.07*sin(a*5.0));float area=1.0-smoothstep(1.1,1.5,r);bed=max(bed,area*(1.0-smoothstep(-2.1864174127578697,-1.95641741275787,p.y)));coast=max(coast,area*smoothstep(-2.15641741275787,-1.97641741275787,p.y)*(1.0-smoothstep(-1.73641741275787,-1.0364174127578698,p.y))); }
- vec3 stream=polar_stream_sample(p.xz);float nearest=stream.x;float level=stream.y;
- float area=1.0-smoothstep(6.0,12.0,nearest);
- bed=max(bed,area*(1.0-smoothstep(level-.05,level+.18,p.y)));
- // Broad feathered frost shoulder follows the stream, independently of its bed.
- float bank_variation=.45*sin(p.x*.17+p.z*.11)+.25*sin(p.z*.29-p.x*.09);
- float frost_area=1.0-smoothstep(stream.z+2.6,stream.z+12.6,nearest+bank_variation);
- float frost_height=1.0-smoothstep(level+.22,level+1.55+bank_variation*.18,p.y);
- coast=max(coast,frost_area*smoothstep(level-.08,level+.20,p.y)*frost_height);
+ bed = 0.0;
+ coast = 0.0;
+ // Even the most contracted shoreline has no coverage beyond 1.5 / (1 - 0.12 - 0.07).
+ vec2 east = (p.xz - vec2(105.0, 95.0)) / vec2(32.0, 12.0);
+ if (dot(east, east) < 3.46) {
+  float angle = atan(east.y, east.x);
+  float radius = length(east) * (1.0 + 0.12 * sin(angle * 3.0) + 0.07 * sin(angle * 5.0));
+  float area = 1.0 - smoothstep(1.1, 1.5, radius);
+  bed = max(bed, area * (1.0 - smoothstep(-2.81406994, -2.58406994, p.y)));
+  coast = max(coast, area * smoothstep(-2.78406994, -2.60406994, p.y) * (1.0 - smoothstep(-2.36406994, -1.66406994, p.y)));
+ }
+ vec2 west = (p.xz - vec2(-215.0, 90.0)) / vec2(17.0, 31.0);
+ if (dot(west, west) < 3.46) {
+  float angle = atan(west.y, west.x);
+  float radius = length(west) * (1.0 + 0.12 * sin(angle * 3.0 + 1.0) + 0.07 * sin(angle * 5.0));
+  float area = 1.0 - smoothstep(1.1, 1.5, radius);
+  bed = max(bed, area * (1.0 - smoothstep(-2.18641741, -1.95641741, p.y)));
+  coast = max(coast, area * smoothstep(-2.15641741, -1.97641741, p.y) * (1.0 - smoothstep(-1.73641741, -1.03641741, p.y)));
+ }
+ // The stream's maximum frost reach is below 18 m, including bank variation.
+ if (p.x >= -233.0 && p.x <= -170.0 && p.z >= -188.0 && p.z <= -22.0) {
+  vec3 stream = polar_stream_sample(p.xz);
+  float nearest = stream.x;
+  float level = stream.y;
+  float area = 1.0 - smoothstep(6.0, 12.0, nearest);
+  bed = max(bed, area * (1.0 - smoothstep(level - 0.05, level + 0.18, p.y)));
+  float bank_variation = 0.45 * sin(p.x * 0.17 + p.z * 0.11) + 0.25 * sin(p.z * 0.29 - p.x * 0.09);
+  float frost_area = 1.0 - smoothstep(stream.z + 2.6, stream.z + 12.6, nearest + bank_variation);
+  float frost_height = 1.0 - smoothstep(level + 0.22, level + 1.55 + bank_variation * 0.18, p.y);
+  coast = max(coast, frost_area * smoothstep(level - 0.08, level + 0.20, p.y) * frost_height);
+ }
 }
 
 void fragment() {
@@ -895,15 +918,21 @@ void fragment() {
  
  
  ALBEDO = mat.albedo_height.rgb * color_map.rgb * macrov;
+ vec2 route_point = v_vertex.xz;
+ vec2 route_dx = dFdx(route_point);
+ vec2 route_dy = dFdy(route_point);
  // Local snow dusting on the uphill join; editable bounds, no terrain displacement.
  float ridge_mask = smoothstep(ridge_snow_bounds.x, ridge_snow_bounds.x + 18.0, v_vertex.x)
   * (1.0-smoothstep(ridge_snow_bounds.y-12.0,ridge_snow_bounds.y,v_vertex.x))
   * smoothstep(ridge_snow_bounds.z,ridge_snow_bounds.z+40.0,v_vertex.z)
   * (1.0-smoothstep(ridge_snow_bounds.w-40.0,ridge_snow_bounds.w,v_vertex.z));
- float ridge_patch = texture(noise_texture,v_vertex.xz*0.037).r;
- float ridge_cover = ridge_mask * ridge_snow_amount
-  * (0.2+0.8*smoothstep(0.08,0.62,w_normal.y+(ridge_patch-0.5)*0.28));
- ALBEDO = mix(ALBEDO,ridge_snow_color.rgb*(0.94+ridge_patch*0.06),ridge_cover);
+ float ridge_cover = 0.0;
+ if (ridge_mask > 0.0) {
+  float ridge_patch = textureGrad(noise_texture, route_point * 0.037, route_dx * 0.037, route_dy * 0.037).r;
+  ridge_cover = ridge_mask * ridge_snow_amount
+   * (0.2 + 0.8 * smoothstep(0.08, 0.62, w_normal.y + (ridge_patch - 0.5) * 0.28));
+  ALBEDO = mix(ALBEDO, ridge_snow_color.rgb * (0.94 + ridge_patch * 0.06), ridge_cover);
+ }
  ROUGHNESS = roughness;
  SPECULAR = 1. - mat.normal_rough.a;
  
@@ -912,7 +941,6 @@ void fragment() {
 
  // The mask and contact response come from the same world-space layout.
  float packed_coverage = 0.0;
- vec2 route_point = v_vertex.xz;
  vec4 route_layout = vec4(0.0);
  vec2 route_uv = (route_point - vec2(-98.0, -10.0)) / vec2(72.0, 110.0);
  float packed_ao = 1.0;
@@ -925,17 +953,29 @@ void fragment() {
 
  vec3 ground_position = vec3(v_vertex.x, v_ground_height, v_vertex.z);
  float extra_bed;float extra_coast;extra_polar_surfaces(ground_position,extra_bed,extra_coast);
- vec2 ice_p = (v_vertex.xz-vec2(-110.0,-105.0))/vec2(40.0,29.0);
- float ice_angle=atan(ice_p.y,ice_p.x);
- float ice_edge = length(ice_p)*(1.0+.13*sin(ice_angle*3.0+.7)+.10*sin(ice_angle*5.0-1.0)) + sin(v_vertex.x*0.19+sin(v_vertex.z*0.13))*0.045 + sin(v_vertex.z*0.31)*0.025;
- float frost_patch=.5+.5*sin(v_vertex.x*.19+sin(v_vertex.z*.13)*1.8)*sin(v_vertex.z*.23-v_vertex.x*.07);
- float ice_cover=extra_coast*(.55+.45*smoothstep(.15,.8,frost_patch));
- vec2 ice_uv=v_vertex.xz/6.5 + vec2(sin(v_vertex.z*0.08),sin(v_vertex.x*0.07))*.22;
- vec3 frosted_ice=mix(vec3(.62,.73,.76),texture(polar_ice_color,ice_uv).rgb*vec3(.78,.88,.92),.45);
- ALBEDO=mix(ALBEDO,frosted_ice,ice_cover);
- ROUGHNESS=mix(ROUGHNESS,texture(polar_ice_rough,ice_uv).r*.45+.35,ice_cover);
- vec2 ice_xy=(texture(polar_ice_normal,ice_uv).rg*2.0-1.0)*.38;
- NORMAL_MAP=normalize(mix(NORMAL_MAP*2.0-1.0,vec3(ice_xy,sqrt(max(1.0-dot(ice_xy,ice_xy),0.001))),ice_cover))*0.5+0.5;
+ vec2 ice_p = (v_vertex.xz - vec2(-110.0, -105.0)) / vec2(40.0, 29.0);
+ float ice_edge = 2.0;
+ // Both the bed and its frost are zero beyond the conservative radius.
+ if (dot(ice_p, ice_p) < 2.57) {
+  float angle = atan(ice_p.y, ice_p.x);
+  ice_edge = length(ice_p) * (1.0 + 0.13 * sin(angle * 3.0 + 0.7) + 0.10 * sin(angle * 5.0 - 1.0))
+   + sin(v_vertex.x * 0.19 + sin(v_vertex.z * 0.13)) * 0.045 + sin(v_vertex.z * 0.31) * 0.025;
+ }
+ float frost_patch = 0.0;
+ if (extra_coast > 0.0 || ice_edge < 1.16) {
+  frost_patch = 0.5 + 0.5 * sin(v_vertex.x * 0.19 + sin(v_vertex.z * 0.13) * 1.8) * sin(v_vertex.z * 0.23 - v_vertex.x * 0.07);
+ }
+ float ice_cover = extra_coast * (0.55 + 0.45 * smoothstep(0.15, 0.8, frost_patch));
+ vec2 ice_uv = route_point / 6.5 + vec2(sin(route_point.y * 0.08), sin(route_point.x * 0.07)) * 0.22;
+ vec2 ice_dx = dFdx(ice_uv);
+ vec2 ice_dy = dFdy(ice_uv);
+ if (ice_cover > 0.0) {
+  vec3 frosted_ice = mix(vec3(0.62, 0.73, 0.76), textureGrad(polar_ice_color, ice_uv, ice_dx, ice_dy).rgb * vec3(0.78, 0.88, 0.92), 0.45);
+  ALBEDO = mix(ALBEDO, frosted_ice, ice_cover);
+  ROUGHNESS = mix(ROUGHNESS, textureGrad(polar_ice_rough, ice_uv, ice_dx, ice_dy).r * 0.45 + 0.35, ice_cover);
+  vec2 ice_xy = (textureGrad(polar_ice_normal, ice_uv, ice_dx, ice_dy).rg * 2.0 - 1.0) * 0.38;
+  NORMAL_MAP = normalize(mix(NORMAL_MAP * 2.0 - 1.0, vec3(ice_xy, sqrt(max(1.0 - dot(ice_xy, ice_xy), 0.001))), ice_cover)) * 0.5 + 0.5;
+ }
  float basin_bed=(1.0-smoothstep(.95,1.15,ice_edge))*(1.0-smoothstep(-6.1,-5.85,v_ground_height));
  basin_bed=max(basin_bed,extra_bed);
  ALBEDO=mix(ALBEDO,vec3(.30,.38,.40),basin_bed);
@@ -950,15 +990,26 @@ void fragment() {
  float snow_depth = max(snow_profile.x, entry_depth);
  // World-space rock exposure keeps long dark patches without revealing Terrain3D control texels.
  vec2 snow_position = v_vertex.xz;
+ float surface_cover = float(entry_snow_enabled) * (1.0 - max(ice_cover, basin_bed));
+ float shore_height = v_ground_height + 6.0;
+ float lagoon_shore = (1.0 - smoothstep(0.88, 1.16, ice_edge))
+  * smoothstep(0.015, 0.105, shore_height) * smoothstep(0.48, 0.83, w_normal.y);
  float large_breakup = texture(noise_texture, snow_position * 0.065).r;
- float fine_breakup = texture(noise_texture, snow_position * 0.28 + large_breakup * 0.31).r;
- float exposure = (1.0 - w_normal.y) * 1.65 + large_breakup * 0.42 + fine_breakup * 0.13;
- float rock = smoothstep(0.39, 0.74, exposure) * (1.0 - smoothstep(0.04, 0.37, snow_depth));
+ vec2 fine_uv = snow_position * 0.28 + large_breakup * 0.31;
+ vec2 fine_dx = dFdx(fine_uv);
+ vec2 fine_dy = dFdy(fine_uv);
+ float exposure = (1.0 - w_normal.y) * 1.65 + large_breakup * 0.42;
+ float fine_breakup = 0.0;
+ float rock = 0.0;
+ if ((surface_cover > 0.01 && snow_depth < 0.37 && exposure > 0.26) || lagoon_shore > 0.0) {
+  fine_breakup = textureGrad(noise_texture, fine_uv, fine_dx, fine_dy).r;
+  rock = smoothstep(0.39, 0.74, exposure + fine_breakup * 0.13)
+   * (1.0 - smoothstep(0.04, 0.37, snow_depth));
+ }
  // Tall settled banks next to a station wing still present a snow surface.
  float near_station = 1.0 - smoothstep(21.0, 29.0, max(abs(v_vertex.x), abs(v_vertex.z)));
  float station_bank = near_station * smoothstep(0.16, 1.12, v_ground_height);
  rock *= 1.0 - station_bank;
- float surface_cover = float(entry_snow_enabled) * (1.0 - max(ice_cover, basin_bed));
  float winter_cover = smoothstep(0.025, 0.25, snow_depth) * surface_cover * (1.0 - packed_coverage);
  if (winter_cover > 0.01 && !fine_snow_mesh) {
   vec3 rounded_normal = normalize(normalize(w_normal) + vec3(snow_profile.y, 0.0, snow_profile.z));
@@ -976,8 +1027,11 @@ void fragment() {
   vec4 scan = textureGrad(entry_snow_albedo, snow_at, snow_dx, snow_dy);
   vec4 detail = textureGrad(entry_snow_normal_rough, snow_at, snow_dx, snow_dy);
   vec3 snow_col = mix(scan.rgb * 1.07, vec3(0.83, 0.86, 0.89), 0.12 + winter_cover * 0.14);
-  vec3 rock_col = texture(snow_exposed_rock, snow_position / 5.8).rgb;
-  rock_col = mix(vec3(0.27, 0.31, 0.34), rock_col, 0.53);
+  vec3 rock_col = vec3(0.0);
+  if (rock > 0.0) {
+   rock_col = textureGrad(snow_exposed_rock, snow_position / 5.8, route_dx / 5.8, route_dy / 5.8).rgb;
+   rock_col = mix(vec3(0.27, 0.31, 0.34), rock_col, 0.53);
+  }
   ALBEDO = mix(ALBEDO, mix(snow_col, rock_col, rock), surface_cover);
   ROUGHNESS = mix(ROUGHNESS, mix(clamp(detail.a, 0.68, 0.91), 0.86, rock), surface_cover);
   vec2 relief_xy = (detail.xy * 2.0 - 1.0) * mix(0.64, 0.37, winter_cover) * (1.0 - rock * 0.65);
@@ -989,9 +1043,6 @@ void fragment() {
  // The main lagoon has an open center at -6 m. Frost and shore ice are opaque
  // material layers on the existing solid terrain above that level.
  float drift_height = max(v_vertex.y - v_ground_height, 0.0);
- float shore_height = v_ground_height + 6.0;
- float lagoon_shore = (1.0 - smoothstep(0.88, 1.16, ice_edge))
-  * smoothstep(0.015, 0.105, shore_height) * smoothstep(0.48, 0.83, w_normal.y);
  float shore_level = shore_height + (fine_breakup - 0.5) * 0.32 + min(drift_height, 0.28) * 0.80;
  float shore_frost = lagoon_shore * (1.0 - smoothstep(0.32, 1.10 + frost_patch * 0.22, shore_level));
  float shore_ice = shore_frost * (1.0 - smoothstep(0.22 + 0.11 * frost_patch, 0.59 + 0.15 * frost_patch, shore_level))
@@ -1021,14 +1072,12 @@ void fragment() {
   }
  }
 
- vec2 route_dx = dFdx(route_point);
- vec2 route_dy = dFdy(route_point);
  vec2 lane_uv = route_layout.yz * vec2(0.335, 1.0 / 2.75);
  vec2 lane_dx = dFdx(lane_uv);
  vec2 lane_dy = dFdy(lane_uv);
  packed_coverage *= surface_cover;
  float rut_cover = route_layout.w * (1.0 - smoothstep(0.16, 0.46, abs(abs(route_layout.y) - 1.0)));
- if (route_snow_polyhaven) {
+ if (route_snow_polyhaven && packed_coverage > 0.0) {
   float doors = min(distance(route_point, vec2(-38.15, 3.0)), distance(route_point, vec2(-38.15, -2.5)));
   float traffic = 1.0 - smoothstep(2.0, 27.0, doors);
   float patch = textureGrad(noise_texture, route_point * 0.28, route_dx * 0.28, route_dy * 0.28).r;
@@ -1080,9 +1129,36 @@ void fragment() {
   NORMAL_MAP_DEPTH = mix(NORMAL_MAP_DEPTH, 1.0, packed_coverage);
   packed_ao = mix(packed_ao, path_ao, packed_coverage);
  }
+ // Vehicle treads and boots polish small patches where compressed snow refreezes.
+ // Reuse the scanned ice roughness and normal without changing snow contact or depth.
+ if (route_snow_polyhaven && portal_ice_strength > 0.0 && apron_x > -4.4 && apron_x < 8.0
+     && abs(route_point.y) < 6.1 && packed_coverage > 0.10) {
+  float garage = (1.0 - smoothstep(2.30, 2.72, abs(route_point.y + 2.5)))
+   * smoothstep(-4.4, -1.05, apron_x) * (1.0 - smoothstep(2.5, 7.8, apron_x));
+  float walkway_width = mix(0.51, 1.25, smoothstep(1.0, 5.0, apron_x));
+  float walkway_z = mix(3.0, 4.12, smoothstep(1.0, 7.2, apron_x));
+  float walkway = (1.0 - smoothstep(0.28, walkway_width, abs(route_point.y - walkway_z)))
+   * smoothstep(0.04, 0.60, apron_x) * (1.0 - smoothstep(4.0, 7.6, apron_x));
+  vec2 shear = vec2(0.73, 1.35);
+  float break_up = textureGrad(noise_texture, route_point * shear, route_dx * shear, route_dy * shear).r;
+  float glaze = max(garage * rut_cover * 0.94, walkway * 0.83)
+   * smoothstep(0.30, 0.60, break_up) * packed_coverage * (1.0 - drift_powder) * portal_ice_strength;
+  if (glaze > 0.003) {
+   vec2 scan_uv = route_point * vec2(0.63, 0.89);
+   vec2 scan_dx = route_dx * vec2(0.63, 0.89);
+   vec2 scan_dy = route_dy * vec2(0.63, 0.89);
+   float scan_rough = textureGrad(polar_ice_rough, scan_uv, scan_dx, scan_dy).r;
+   vec2 scan_normal = (textureGrad(polar_ice_normal, scan_uv, scan_dx, scan_dy).rg * 2.0 - 1.0) * 0.24;
+   float luma = dot(ALBEDO, vec3(0.2126, 0.7152, 0.0722));
+   ALBEDO = mix(ALBEDO, vec3(0.73, 0.82, 0.91) * luma, glaze);
+   ROUGHNESS = mix(ROUGHNESS, 0.22 + 0.17 * scan_rough, glaze);
+   SPECULAR = mix(SPECULAR, 0.47, glaze);
+   NORMAL_MAP = normalize(mix(NORMAL_MAP * 2.0 - 1.0, vec3(scan_normal, 1.0), glaze * 0.76)) * 0.5 + 0.5;
+  }
+ }
  if (length(VERTEX) < 34.0 && max(max(ice_cover, shore_ice), basin_bed) < 0.45 && (packed_coverage < 0.85 || entry_depth > 0.022)) {
-  vec2 contact_uv = snow_contact_uv(v_vertex.xz);
-  if (contact_uv.x >= 0.0) {
+  vec3 contact_uv = snow_contact_uv(v_vertex.xz);
+  if (contact_uv.z >= 0.0) {
    vec2 contact = read_snow_contact(contact_uv);
    if (contact.r + contact.g > 0.001) {
     float amount = mix(0.42, 1.0, winter_cover) * max(1.0 - packed_coverage, 0.48 * smoothstep(0.02, 0.07, entry_depth)) * (1.0 - smoothstep(24.0, 34.0, length(VERTEX)));

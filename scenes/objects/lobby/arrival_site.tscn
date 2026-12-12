@@ -7,11 +7,29 @@
 [ext_resource type="Shape3D" path="res://assets/models/environment/heliport/platform_collision.res" id="6_platform"]
 [ext_resource type="AnimationLibrary" path="res://assets/models/vehicles/chinook/ramp_animations.tres" id="6_spp5g"]
 [ext_resource type="Texture2D" path="res://assets/materials/snow_patch.svg" id="7_cykq2"]
+[ext_resource type="FontFile" path="res://assets/fonts/menu/oswald.ttf" id="station_sign_font"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cykq2"]
 albedo_color = Color(0.17, 0.22, 0.25, 1)
 metallic = 0.75
 roughness = 0.63
+
+[sub_resource type="StandardMaterial3D" id="station_sign_paint"]
+albedo_color = Color(0.085, 0.115, 0.13, 1)
+metallic = 0.24
+roughness = 0.78
+
+[sub_resource type="BoxMesh" id="station_sign_plate"]
+material = SubResource("station_sign_paint")
+size = Vector3(0.82, 0.24, 0.043)
+
+[sub_resource type="StandardMaterial3D" id="station_sign_stripe"]
+albedo_color = Color(0.68, 0.34, 0.09, 1)
+roughness = 0.71
+
+[sub_resource type="BoxMesh" id="station_sign_stripe_mesh"]
+material = SubResource("station_sign_stripe")
+size = Vector3(0.035, 0.16, 0.006)
 
 [sub_resource type="BoxMesh" id="BoxMesh_j00ty"]
 material = SubResource("StandardMaterial3D_cykq2")
@@ -234,6 +252,28 @@ layers = 262145
 use_collision = true
 size = Vector3(0.075, 6.7076373, 0.075)
 material = SubResource("StandardMaterial3D_cykq2")
+
+[node name="StationDirectionPlate" type="MeshInstance3D" parent="."]
+position = Vector3(8.945, 4.2, 1.65)
+rotation = Vector3(0, -1.5707963, 0)
+layers = 262145
+mesh = SubResource("station_sign_plate")
+
+[node name="RouteStripe" type="MeshInstance3D" parent="StationDirectionPlate"]
+position = Vector3(-0.355, 0, 0.023)
+layers = 262145
+mesh = SubResource("station_sign_stripe_mesh")
+
+[node name="StationLabel" type="Label3D" parent="StationDirectionPlate"]
+position = Vector3(0.018, 0, 0.024)
+layers = 262145
+pixel_size = 0.0025
+modulate = Color(0.83, 0.82, 0.76, 1)
+outline_size = 0
+shaded = true
+text = "↑  СТАНЦИЯ"
+font = ExtResource("station_sign_font")
+font_size = 55
 
 [node name="RampSteel01" type="CSGBox3D" parent="." unique_id=864434261]
 transform = Transform3D(-0.2199673, 0.97550726, 0, -0.97550726, -0.2199673, 0, 0, 0, 1, 23.35, 2.375, -1.5)
@@ -737,10 +777,12 @@ transform = Transform3D(7.54979e-08, 0, -1, 0, 1, 0, 1, 0, 7.54979e-08, 0.3, 1.2
 [node name="Spawns" type="Node3D" parent="." unique_id=263331461]
 
 [node name="Player1" type="Marker3D" parent="Spawns" unique_id=1129631088]
-transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 5, 3.4, 6)
+position = Vector3(5, 3.4, 6)
+rotation = Vector3(0, -1.11, 0)
 
 [node name="Player2" type="Marker3D" parent="Spawns" unique_id=930236263]
-transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 6.5, 3.4, 6)
+position = Vector3(6.5, 3.4, 6)
+rotation = Vector3(0, -1.06, 0)
 
 [node name="WindblownSnow00" type="Decal" parent="." unique_id=1123807604]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 3.2350454, -6)

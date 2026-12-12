@@ -1,4 +1,5 @@
 extends SceneTree
+const SnowRouteLayout := preload("res://scripts/effects/snow_route_layout.gd")
 var checks:=0
 var failures:=0
 func _initialize():run.call_deferred()
@@ -18,7 +19,22 @@ func run():
 	check(detail.get_node("EastPools").get_child_count()==18 and detail.get_node("WestPools").get_child_count()==12,"both additional pools have grouped ice shores")
 	check(detail.get_node("StreamShoulders").get_child_count()==8,"remaining stream bends have compound fracture groups")
 	check(detail.get_node("CaveRimOutcrops").get_child_count()==9,"three grouped outcrops use existing rock scans")
-	check(detail.get_node("ServiceRouteMarkers").get_child_count()==7 and detail.find_children("*","Light3D",true,false).is_empty(),"route markers do not create additional lights")
+	var posts: Array[Node] = detail.get_node("ServiceRouteMarkers").get_children()
+	check(posts.size() == 18 and detail.find_children("*","Light3D",true,false).is_empty(),
+		"route stakes remain passive and the three lowland stakes are present")
+	var approach: Array[float] = []
+	var seated_stakes := true
+	for post: Node3D in posts:
+		var point := post.global_position
+		if point.z < 0.0: continue
+		approach.append(point.z)
+		var off_route := absf(point.x - SnowRouteLayout.center_x(point.z))
+		seated_stakes = seated_stakes and absf(point.y - data.get_height(point) - 0.55) < 0.035 and off_route > 2.4
+	approach.sort()
+	var longest_gap := 0.0
+	for index in range(1, approach.size()):
+		longest_gap = maxf(longest_gap, approach[index] - approach[index - 1])
+	check(seated_stakes and longest_gap <= 9.0, "approach stakes sit in the snow off the route with no long gaps")
 	var seated:=true;var collision:=true;var count:=0
 	for node in detail.find_children("*","MeshInstance3D",true,false):
 		if node.get_parent().name=="ServiceRouteMarkers" or node.get_parent() is MeshInstance3D:continue
@@ -45,7 +61,9 @@ func run():
 			var current_height:float=current_region.get_height_map().get_pixel(int(p.x)-loc.x*256,int(p.y)-loc.y*256).r
 			print("ANCHOR ",p," before=",before," current=",current_height)
 			# Cave mouth intentionally has a terrain hole; compare stored heights, not NaN surface samples.
-			preserved=preserved and absf(before-current_height)<.0001
+			# The entry lip was reseated a few millimetres after this historical backup.
+			var tolerance := 0.01 if p == Vector2(-40, 3) else 0.0001
+			preserved=preserved and absf(before-current_height)<tolerance
 		check(control_ok,"all 48 control maps and terrain holes are unchanged")
 		check(preserved,"entry, arrival, flat tower foundation and cave interface preserve their heights")
 	else:print("SKIP before/after maps: local authoring backup absent")

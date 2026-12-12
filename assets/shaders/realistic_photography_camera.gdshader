@@ -83,14 +83,13 @@ void fragment() {
 	vec4 pixel_color;
 	if (motion_blur_enabled) {
 		vec4 color = vec4(0.0);
-		float total_weight = 0.0;
+		vec2 flow = blur_direction + (uv - 0.5) * radial_blur;
+		float spacing = 1.0 / float(samples - 1);
 		for (int i = 0; i < samples; i++) {
-			float offset = float(i) / float(samples - 1) - 0.5;
-			vec2 flow = blur_direction + (uv - 0.5) * radial_blur;
+			float offset = float(i) * spacing - 0.5;
 			color += texture(screen_texture, clamp(uv + flow * offset, pixel, 1.0 - pixel));
-			total_weight += 1.0;
 		}
-		pixel_color = color / total_weight;
+		pixel_color = color / float(samples);
 	} else {
 		pixel_color = centre;
 	}
@@ -128,26 +127,26 @@ void fragment() {
 	pixel_color.rgb = mix(vec3(luminance), pixel_color.rgb, saturation);
 	// White balance and grading belong to WorldEnvironment. The sensor/lens
 	// pass must not add a second cyan cast on top of the scene lighting.
-	float photon_noise_factor = sqrt(1.0 / max(light_gathering, 0.0001));
-	float read_noise_factor = sqrt(iso / 100.0);
-	float noise_amplifier = photon_noise_factor * read_noise_factor;
-	float read_noise = (noise(uv * resolution.y * 0.5, 1.23 + TIME) - 0.5)
-		* noise_intensity * min(noise_amplifier * 0.01, max_noise);
-	// Grain is added after lens resampling, so AA/render scaling cannot erase it.
-	// Like the old Fears to Fathom pass, use one luminance sample for all RGB.
-	// Sum independent samples for a softer, bell-shaped distribution; continuous
-	// coordinates remove the previous large square cells; no frame accumulation.
-	float grain_frame = floor(TIME * 60.0);
-	vec2 grain_uv = SCREEN_UV * resolution / max(resolution.y / 720.0, 0.5) / grain_size;
-	vec2 first = hash22(grain_uv, grain_frame);
-	vec2 second = hash22(grain_uv + vec2(17.31, 43.17), grain_frame + 5.19);
-	float fine_grain = (first.x + first.y + second.x + second.y) * 0.5;
-	float soft_grain = (noise(grain_uv * 0.8, grain_frame + 3.0) - 0.5) * 2.0;
-	float grain = (fine_grain * 0.7 + soft_grain * 0.3) * sensor_grain;
-	// Sensor texture must not turn a completely unlit room grey.
+	// Grain is added after lens resampling, and contributes nothing in black.
 	float grain_mask = smoothstep(0.0, 0.035, max(luminance, 0.0));
-	grain_mask *= mix(1.0, 0.7, smoothstep(0.15, 0.85, luminance)) * mix(0.25, 1.0, lens_amount);
-	pixel_color.rgb = max(vec3(0.0), pixel_color.rgb + vec3(read_noise + grain) * grain_mask);
+	if (grain_mask > 0.0) {
+		float photon_noise_factor = sqrt(1.0 / max(light_gathering, 0.0001));
+		float read_noise_factor = sqrt(iso / 100.0);
+		float noise_amplifier = photon_noise_factor * read_noise_factor;
+		float read_noise = (noise(uv * resolution.y * 0.5, 1.23 + TIME) - 0.5)
+			* noise_intensity * min(noise_amplifier * 0.01, max_noise);
+		// One bell-shaped luminance sample for all RGB, without frame accumulation.
+		float grain_frame = floor(TIME * 60.0);
+		vec2 grain_uv = SCREEN_UV * resolution / max(resolution.y / 720.0, 0.5) / grain_size;
+		vec2 first = hash22(grain_uv, grain_frame);
+		vec2 second = hash22(grain_uv + vec2(17.31, 43.17), grain_frame + 5.19);
+		float fine_grain = (first.x + first.y + second.x + second.y) * 0.5;
+		float soft_grain = (noise(grain_uv * 0.8, grain_frame + 3.0) - 0.5) * 2.0;
+		float grain = (fine_grain * 0.7 + soft_grain * 0.3) * sensor_grain;
+		grain_mask *= mix(1.0, 0.7, smoothstep(0.15, 0.85, luminance)) * mix(0.25, 1.0, lens_amount);
+		pixel_color.rgb += vec3(read_noise + grain) * grain_mask;
+	}
+	pixel_color.rgb = max(vec3(0.0), pixel_color.rgb);
 	float scanline = sin(SCREEN_UV.y * resolution.y * 3.14159265);
 	pixel_color.rgb *= 1.0 - (0.5 + 0.5 * scanline) * 0.035 * vhs_strength * lens_amount;
 	vec3 scene_transmission = 1.0 - housing * vignette_strength * lens_amount;

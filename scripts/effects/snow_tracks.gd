@@ -50,7 +50,8 @@ func _physics_process(delta: float) -> void:
 		_snow_deformation = SnowDeformation.new()
 		_snow_tiles = SnowSurfaceTiles.new()
 		_snow_material = (_terrain as Terrain3D).material
-		_snow_material.set_shader_param("snow_deformation", _snow_deformation.texture)
+		# Terrain3D 1.0.2 only unwraps Texture2D resources in custom parameters.
+		_snow_material.set_shader_param("snow_deformation", _snow_deformation.texture.get_rid())
 		_snow_material.set_shader_param("snow_tile_count", 0)
 		_snow_material.set_shader_param("fine_snow_tile_count", 0)
 	while _marks.size() > max_marks:

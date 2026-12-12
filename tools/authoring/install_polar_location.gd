@@ -4,9 +4,12 @@ const SnowRouteLayout := preload("res://scripts/effects/snow_route_layout.gd")
 
 static func service_route_posts() -> Array[Vector2]:
 	var posts: Array[Vector2] = []
-	# Each pair is route Z and perpendicular clearance outside the packed shoulder.
+	# Each pair is route Z and signed westward clearance from the centre.
+	# In blowing snow the next stake should appear before the previous one fades.
 	var approach := [Vector2(88.0, 2.7), Vector2(75.0, 2.45), Vector2(63.0, 2.7), Vector2(51.0, 2.8),
-		Vector2(39.0, 2.57), Vector2(27.0, 2.61), Vector2(17.0, 2.82), Vector2(8.0, 2.68)]
+		Vector2(39.0, 2.57), Vector2(27.0, 2.61), Vector2(17.0, 2.82), Vector2(8.0, 2.68),
+		Vector2(81.5, 2.72), Vector2(69.0, 2.72), Vector2(57.0, 2.72), Vector2(45.0, 2.72),
+		Vector2(33.0, 2.72), Vector2(22.0, 2.72), Vector2(90.5, -2.45)]
 	for point: Vector2 in approach:
 		var z := point.x
 		var slope := (SnowRouteLayout.center_x(z + 0.1) - SnowRouteLayout.center_x(z - 0.1)) / 0.2

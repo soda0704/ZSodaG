@@ -45,6 +45,10 @@ void fragment() {
 	float irregular = deposits(p * vec2(12.0, 17.0)) * 0.67 + deposits(p * 43.0) * 0.33;
 	float deposit = drift * (0.33 + 0.57 * along_jamb) + 0.15 * recess * (1.0 - smoothstep(0.5, 1.08, depth));
 	float snow = smoothstep(0.39, 0.56, irregular + deposit - 0.39) * smoothstep(0.0, 0.055, border) * 0.92 * top;
+	float damp = smoothstep(0.03, 0.12, depth) * (1.0 - smoothstep(0.46, 1.40, depth));
+	damp *= (1.0 - along_jamb * 0.75) * (1.0 - recess) * top * smoothstep(0.30, 0.67, irregular);
+	ALBEDO *= 1.0 - 0.17 * damp;
+	ROUGHNESS = mix(ROUGHNESS, 0.33, damp);
 	vec4 grain = texture(powder_detail, p * 1.76 + vec2(0.19, 0.44));
 	vec3 snow_color = texture(powder_color, p * 1.76 + vec2(0.19, 0.44)).rgb * vec3(0.92, 0.95, 1.0);
 	ALBEDO = mix(ALBEDO, snow_color, snow);

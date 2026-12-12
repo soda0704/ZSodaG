@@ -23,11 +23,15 @@ vec2 cloud_weather(sampler3D density_map, vec2 point, float storm) {
 		mix(0.42 + 0.58 * smoothstep(0.26, 0.64, coverage), 1.0, storm));
 }
 
-float cloud_density(sampler3D density_map, vec3 point, float threshold, float erosion) {
-	float envelope = cloud_height_profile(point.y);
+float cloud_density_at_height(sampler3D density_map, vec3 point, float threshold, float erosion, float envelope) {
+	if (envelope <= 0.0) { return 0.0; }
 	float body = cloud_shape(density_map, point);
 	float height_bias = mix(0.18, 0.0, envelope);
 	return max(body - threshold - erosion - height_bias, 0.0) * envelope;
+}
+
+float cloud_density(sampler3D density_map, vec3 point, float threshold, float erosion) {
+	return cloud_density_at_height(density_map, point, threshold, erosion, cloud_height_profile(point.y));
 }
 
 vec3 cloud_advection(vec2 flow_axis, float time) {
