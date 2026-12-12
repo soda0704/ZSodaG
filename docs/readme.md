@@ -33,6 +33,7 @@
   - [Алекс Уорд](design/characters/07-alex-ward.md).
   - [Джордан Хейз](design/characters/08-jordan-hayes.md).
 - [Уровни и планировка](design/levels.md).
+- [Геоплан станции и варианты расстановки](design/geoplan/README.md).
 - [Состояние базы, дни и питание](technical/base_gameplay_state.md).
 - [Обслуживание электросистемы](technical/maintenance.md).
 - [Второй день: ключ шифрования](technical/day_two_slice.md).
