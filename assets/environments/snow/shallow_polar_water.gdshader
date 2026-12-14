@@ -42,4 +42,8 @@ void fragment() {
 	ROUGHNESS=mix(.065+minification,.28,shore);SPECULAR=.25;
 	// Shallow bed remains visible; opacity rises with optical depth and grazing angle.
 	ALPHA=clamp(.07+absorption*.30+fresnel*.40+shore*.12,.07,.82);
+	if (mask_type == 3) {
+		ALPHA = mix(.18, .86, smoothstep(0.0, .85, thickness));
+		ALBEDO = mix(ALBEDO, vec3(.035,.105,.135), absorption * .68);
+	}
 }

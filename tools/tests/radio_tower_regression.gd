@@ -42,7 +42,7 @@ func run() -> void:
 	var module=base.get_node("Floor_Minus3_Trials_Observation_Blockout/Props/ObservationConsole1/RadioModule")
 	var socket=tower.get_node("ServiceSocket")
 	check(RadioTowerProgress.tasks(state).is_empty(),"radio objective is hidden until the actual note is read")
-	check(tower.get_node("Ladder/Top").position.y>50,"original mast extends to a usable high service deck")
+	check(tower.get_node("Ladder/Top").position.y > 13.27 and tower.get_node("Ladder/Top").position.y < 13.29,"top marker matches the original 13.13 m service deck")
 	player.teleport_authoritative(note.global_position+note.global_basis.z*1.3-Vector3.UP*1.2)
 	await settle()
 	check(note.can_use(1,player),"actual vault note is reachable and visible")

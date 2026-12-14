@@ -22,11 +22,11 @@
 
 ## Контент
 
-Экземпляр `SnowExterior/RadioTower` установлен в (0, 10.2, −180). Основание выровнено локальной правкой height map с плавным переходом к прежнему рельефу, пересекавшие ограждение камни отведены в сторону. Высота около 55,7 м, площадка 52,66 м над основанием. Каркас, перекладины, ограждение, шкаф и материалы основаны на первой пользовательской модели; вторая использовалась как ориентир силуэта. Сужение непрерывное, толщина лестницы постоянная. В настиле верхней площадки ровно один проём для лестницы.
+Экземпляр `SnowExterior/RadioTower` установлен в (0, −1,631172, −180). В сборке от 13 декабря восстановлены три секции исходной ширины и высота 16,169 м. Площадка расположена на 13,129 м над основанием. Непрерывная лестница проходит через один проём в настиле. Точка верхнего схода смещена по Z на 1,45 м от оси, чтобы капсула не упиралась в каркас. В одиночном тесте радиовышки пройдены 42 проверки.
 
-Редактируемый исходник: `blender/exterior/radio_tower/radio_tower.blend`. Игровые модели и лицензия: `assets/models/radio_tower`. Сцены: `scenes/objects/base/radio_tower.tscn`, `scenes/objects/base/radio_access_note.tscn`, `scenes/objects/items/radio_module.tscn`. Панель ввода задана штатной сценой `scenes/ui/radio_keypad.tscn`.
+Оригинал до игровых адаптаций сохранён в `blender/exterior/radio_tower/radio_tower.blend`. Игровые модели и лицензия: `assets/models/radio_tower`. Сцены: `scenes/objects/base/radio_tower.tscn`, `scenes/objects/base/radio_access_note.tscn`, `scenes/objects/items/radio_module.tscn`. Панель ввода задана штатной сценой `scenes/ui/radio_keypad.tscn`.
 
-Подготовка контента выполняется офлайн: `author_radio_tower.py` через Blender, затем Godot import и `author_radio_tower_scenes.gd`; позы — `author_ladder_animation.gd`. Авторы и изменения перечислены в `assets/models/radio_tower/attribution.md`.
+Подготовка контента выполняется офлайн: `author_radio_tower.py` через Blender с аргументом `-- путь_к_архиву.zip`, затем Godot import и `author_radio_tower_scenes.gd`; позы — `author_ladder_animation.gd`. Авторы и изменения перечислены в `assets/models/radio_tower/attribution.md`.
 
 ## Ландшафт с высоты
 

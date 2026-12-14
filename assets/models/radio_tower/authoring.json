@@ -1,6 +1,6 @@
 {
-  "height": 55.69954,
-  "deck_height": 52.65954,
+  "height": 16.168901443481445,
+  "deck_height": 13.129389762878418,
   "ladder_bottom": [
     0,
     0.15,
@@ -8,20 +8,20 @@
   ],
   "ladder_top": [
     0,
-    52.80954,
+    13.279389762878418,
     0.05
   ],
   "top_exit": [
     0,
-    52.71954,
-    1.25
+    13.209389762878418,
+    1.45
   ],
   "bottom_exit": [
     0,
     0.12,
     1.3
   ],
-  "original_mast_height": 16.1689,
-  "sections": 16,
+  "original_mast_height": 16.168901443481445,
+  "sections": 3,
   "source_archive": "radio_communications_tower.zip"
 }

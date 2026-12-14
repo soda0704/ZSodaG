@@ -100,6 +100,12 @@ if ($mode -eq 'large-output') {
         [Console]::Error.WriteLine($line)
     }
 }
+if ($mode -in @('terrain', 'terrain-error')) {
+    [Console]::Error.WriteLine("ERROR: Object 'Terrain3DRegion' already has member 'duplicate'.")
+}
+if ($mode -eq 'terrain-error') {
+    [Console]::Error.WriteLine("ERROR: Object 'Terrain3DRegion' already has member 'other'.")
+}
 if ($mode -eq 'stderr-error') {
     [Console]::Error.WriteLine('ERROR: Native shutdown failure')
 }
@@ -177,7 +183,9 @@ exit 0
     }
     Write-Output 'PASS Both output streams are drained even when they exceed the pipe buffer.'
 
-    foreach ($mode in @('stderr-error', 'exit-error')) {
+    $templateVersion = '4.8.stable'
+    Invoke-GodotBuildStep -OutputCallback {} -Name 'terrain' -TimeoutSeconds 20 -Arguments ($engineArguments + 'terrain')
+    foreach ($mode in @('stderr-error', 'exit-error', 'terrain-error')) {
         $failed = $false
         try { Invoke-GodotBuildStep -OutputCallback {} -Name $mode -TimeoutSeconds 20 -Arguments ($engineArguments + $mode) }
         catch { $failed = $true }

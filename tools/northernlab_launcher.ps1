@@ -224,7 +224,7 @@ function Initialize-ExportTemplate {
     New-Item -ItemType Directory -Path $buildLogDirectory -Force | Out-Null
     Invoke-GodotBuildStep -Name 'version' -TimeoutSeconds 30 -Arguments @('--version') -OutputCallback {}
     $versionOutput = (Get-Content -LiteralPath (Join-Path $buildLogDirectory 'version.stdout.log') -Encoding UTF8 | Select-Object -First 1).Trim()
-    if ($versionOutput -notmatch '^(\d+\.\d+\.\d+\.stable)') {
+    if ($versionOutput -notmatch '^(\d+\.\d+(?:\.\d+)?\.stable)(?:\.|$)') {
         throw "Cannot determine Godot template version from: $versionOutput"
     }
 
@@ -441,6 +441,15 @@ function Invoke-GodotBuildStep {
         throw "Godot $Name timed out. See $logPath. The current build has been kept."
     }
     $engineError = Select-String -LiteralPath @($logPath, $stdoutPath, $stderrPath) -Pattern '^(SCRIPT ERROR:|ERROR:)' |
+        Where-Object {
+            # Godot 4.8 reports inherited methods bound again by the bundled Terrain3D.
+            # Keep the diagnostics in the logs and surface them to the developer.
+            if ($templateVersion -eq '4.8.stable' -and $_.Line -cmatch "^ERROR: Object '(?:Terrain3D(?:Mesh|Texture)Asset' already has member '(?:get|set)_name|Terrain3DRegion' already has member 'duplicate)'\.$") {
+                Write-Warning $_.Line
+                return $false
+            }
+            return $true
+        } |
         Select-Object -First 1
     if ($exitCode -ne 0 -or $engineError) {
         throw "Godot $Name failed (code $exitCode). See $logPath. $engineError"

@@ -60,7 +60,7 @@ func run() -> void:
 	for path in ["Floor_0_Base_Blockout", "Floor_Minus1_Control_Security_Blockout", "Floor_Minus2_Life_Support_Blockout", "Floor_Minus3_Trials_Observation_Blockout", "Floor_Minus4_Biocontainment_Blockout", "Floor_Minus5_Expedition_Shaft_Blockout", "Cave_Day7"]:
 		check(level.get_node(path).is_inside_tree(), "floor remains attached: " + path)
 	var terrain: Terrain3D = level.get_node("SnowExterior/Terrain3D")
-	check(terrain.data.get_region_locations().size() == 48, "all 48 authored terrain regions loaded")
+	check(terrain.data.get_region_locations().size() == 20, "all 20 authored terrain regions loaded")
 	check(terrain.collision_mode == Terrain3DCollision.FULL_GAME, "full-world terrain collision retained")
 	var supported := 0
 	var sampled := 0
@@ -73,7 +73,7 @@ func run() -> void:
 		var query := PhysicsRayQueryParameters3D.create(Vector3(point.x, height + 0.7, point.z), Vector3(point.x, height - 0.7, point.z), terrain.collision_layer)
 		var hit := terrain.get_world_3d().direct_space_state.intersect_ray(query)
 		if not hit.is_empty() and absf(hit.position.y - height) < 0.05: supported += 1
-	check(sampled == 48 and supported == sampled, "terrain raycasts across all distant regions: %d/%d" % [supported, sampled])
+	check(sampled == 20 and supported == sampled, "terrain raycasts across all distant regions: %d/%d" % [supported, sampled])
 	check(level.process_mode != Node.PROCESS_MODE_DISABLED, "world processing restored before reveal")
 	var active_bodies := true
 	for object: CollisionObject3D in level.find_children("*", "CollisionObject3D", true, false):

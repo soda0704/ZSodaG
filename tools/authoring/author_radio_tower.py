@@ -1,6 +1,5 @@
-"""Blender offline extension of Duane's Mind's tower; original zip is preserved.
-Run with Blender --background --python this_file -- [path_to_original_zip].
-Only original meshes/materials are reused for the mast, ladder and service deck.
+"""Import Duane's Mind's source and prepare the climbable game variant.
+Run Blender --background --python this_file -- path_to_original_zip.
 """
 import bpy, bmesh
 from mathutils import Vector, Matrix
@@ -8,9 +7,10 @@ from pathlib import Path
 import json, math, sys, zipfile, struct, re
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = Path(sys.argv[sys.argv.index('--')+1]) if '--' in sys.argv else Path('E:/Downloads/radio_communications_tower.zip')
-TEMP = ROOT / 'tools/.local/radio_tower/source'
-TEMP.mkdir(parents=True, exist_ok=True)
+import tempfile
+SOURCE = Path(sys.argv[sys.argv.index('--')+1])
+scratch = tempfile.TemporaryDirectory()
+TEMP = Path(scratch.name)
 with zipfile.ZipFile(SOURCE) as archive:
     for entry in archive.infolist():
         target = (TEMP / entry.filename).resolve()
@@ -19,6 +19,10 @@ with zipfile.ZipFile(SOURCE) as archive:
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.import_scene.gltf(filepath=str(TEMP/'scene.gltf'))
+source_dir=ROOT/'blender/exterior/radio_tower'
+source_dir.mkdir(parents=True,exist_ok=True)
+bpy.ops.file.pack_all()
+bpy.ops.wm.save_as_mainfile(filepath=str(source_dir/'radio_tower.blend'))
 originals = {}
 for obj in list(bpy.context.scene.objects):
     if obj.type == 'MESH':
@@ -70,28 +74,20 @@ def beam(name,a,b,radius=.045):
         point.x*=radius*2/(high.x-low.x); point.y*=radius*2/(high.y-low.y); point.z*=axis.length/(high.z-low.z)
         v.co=rotation@point+(Vector(a)+Vector(b))/2
     return obj
-pitch=3.03849; base_z=3.9377; deck=base_z+16*pitch+.106
-def width(z): return 1.5-(1.5-.62)*max(0,min(1,(z-base_z)/(deck+3-base_z)))
+# Use all three authored sections, their original widths and crown.
+deck=bounds(find('Tower1_Top_Platform_'))[1].z
+height=bounds(find('Tower1_Top_Tower1_'))[1].z
 for name,source in originals.items():
     if name.startswith(('Tower1_Section','Tower1_Top','polySurface700_','polySurface701_','polySurface702_','polySurface703_')): continue
     obj=copy(source,'original_'+name.replace(':','_').lower())
-    if name.startswith('Tower1_Base_'):
-        for v in obj.data.vertices: v.co.x*=1.5; v.co.y*=1.5
     if name.startswith(('Electric_Box2_','Lever1_','lever2_','Lever3_')):
         for v in obj.data.vertices: v.co.x += 1.8
     if name.startswith(('polySurface749_','polySurface746_')):
         obj.parent=gate
         for v in obj.data.vertices: v.co-=gate.location
-frame=find('Tower1_SectionA1_Tower1_')
-for section in range(16):
-    obj=copy(frame,'mast_section_%02d'%section)
-    for v in obj.data.vertices:
-        v.co.z += section*pitch
-        factor=width(v.co.z); v.co.x*=factor; v.co.y*=factor
-top=copy(find('Tower1_Top_Tower1_'),'original_crown')
-for v in top.data.vertices:
-    v.co.z += 16*pitch+base_z-13.0223026
-    factor=width(v.co.z); v.co.x*=factor; v.co.y*=factor
+for section in range(1,4):
+    copy(find('Tower1_SectionA%d_Tower1_' % section),'mast_section_%02d'%section)
+copy(find('Tower1_Top_Tower1_'),'original_crown')
 # Original ladders alternate sides at platforms. Use a continuous fixed-width
 # run instead, with original rungs/rails at their authored spacing.
 for side in [-1,1]:
@@ -106,9 +102,9 @@ for name,center,size in [('left',(-1.2,0,deck),(1.35,3.8,.09)),('right',(1.2,0,d
     box_copy(platform,'service_deck_'+name,center,size)
 for i,(x,y) in enumerate([(-1.88,-1.88),(-1.88,0),(-1.88,1.88),(0,1.88),(1.88,1.88),(1.88,0),(1.88,-1.88),(-.58,-1.88),(.58,-1.88)]):
     beam('guard_post_%02d'%i,(x,y,deck),(x,y,deck+1.15),.025)
-for height in [.58,1.13]:
-    z=deck+height
-    for i,(a,b) in enumerate([((-1.88,-1.88,z),(-1.88,1.88,z)),((-1.88,1.88,z),(1.88,1.88,z)),((1.88,1.88,z),(1.88,-1.88,z)),((-1.88,-1.88,z),(-.58,-1.88,z)),((.58,-1.88,z),(1.88,-1.88,z))]): beam('guard_rail_%s_%d'%(height,i),a,b,.022)
+for rail_height in [.58,1.13]:
+    z=deck+rail_height
+    for i,(a,b) in enumerate([((-1.88,-1.88,z),(-1.88,1.88,z)),((-1.88,1.88,z),(1.88,1.88,z)),((1.88,1.88,z),(1.88,-1.88,z)),((-1.88,-1.88,z),(-.58,-1.88,z)),((.58,-1.88,z),(1.88,-1.88,z))]): beam('guard_rail_%s_%d'%(rail_height,i),a,b,.022)
 for i,(x,y) in enumerate([(-1.85,-1.85),(-1.85,1.85),(1.85,-1.85),(1.85,1.85)]):
     beam('deck_brace_%d'%i,(x*.33,y*.33,deck-1.8),(x,y,deck-.08),.04)
 # Service cabinet and replacement cartridge both derive from the original box.
@@ -116,26 +112,21 @@ cabinet=box_copy(find('Electic_Box1_'),'service_cabinet',(1.3,-1.1,deck+.65),(.4
 module=box_copy(find('Electric_Box2_'),'installed_module',(1.04,-1.1,deck+.85),(.12,.36,.28))
 module.parent=empty('module_mount')
 for obj in originals.values(): bpy.data.objects.remove(obj,do_unlink=True)
-# Cut the continuous ladder well through the source section's internal crosspieces.
-# Outer legs, face bracing, original materials and section joints remain intact.
-bpy.ops.mesh.primitive_cube_add(size=1, location=(0,-.05,28))
-cutter=bpy.context.object; cutter.name='ladder_well_tool'; cutter.scale=(1.12,1.12,58)
-bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
-for obj in list(bpy.context.scene.objects):
-    if not (obj.name.startswith(('mast_section_','original_crown','original_Tower1_Base'.lower())) and obj.type=='MESH'): continue
-    bpy.context.view_layer.objects.active=obj
-    mod=obj.modifiers.new('Ladder access clearance','BOOLEAN'); mod.operation='DIFFERENCE'; mod.solver='EXACT'; mod.object=cutter
-    bpy.ops.object.modifier_apply(modifier=mod.name)
-    # The source uses open beam surfaces. Remove artificial long cutter caps
-    # rather than turning the hollow mast into four continuous metal walls.
+# Split only the internal bracing across the climbing shaft. Cutting
+# open surfaces with a solid boolean can leave spurious caps.
+for obj in list(structure.children):
+    if not obj.name.lower().startswith(('mast_section_', 'original_crown', 'original_tower1_base')): continue
     bm=bmesh.new(); bm.from_mesh(obj.data)
-    caps=[]
-    for face in bm.faces:
-        if face.calc_area()<.03: continue
-        if any(all(abs(v.co[axis]-plane)<.0001 for v in face.verts) for axis,plane in [(0,-.56),(0,.56),(1,-.61),(1,.51)]): caps.append(face)
-    bmesh.ops.delete(bm,geom=caps,context='FACES')
-    bm.to_mesh(obj.data); bm.free()
-bpy.data.objects.remove(cutter,do_unlink=True)
+    for axis,limit in [(0,.53),(1,.54)]:
+        for sign in (-1,1):
+            normal=Vector((0,0,0));normal[axis]=sign
+            bmesh.ops.bisect_plane(bm,geom=list(bm.verts)+list(bm.edges)+list(bm.faces),
+                plane_co=normal*limit,plane_no=normal,dist=.00001)
+    def in_shaft(face):
+        c=face.calc_center_median()
+        return abs(c.x)<.52999 and abs(c.y)<.53999
+    bmesh.ops.delete(bm,geom=[f for f in bm.faces if in_shaft(f)],context='FACES')
+    bm.to_mesh(obj.data);bm.free()
 # Lowercase exported names; preserve original material shading and packed maps.
 for obj in bpy.context.scene.objects: obj.name=obj.name.lower().replace(' ','_').replace(':','_')
 module_data=module.data.copy()
@@ -152,22 +143,21 @@ for group in [structure,ladder,gate]:
 for image in bpy.data.images:
     if image.source=='FILE': image.pack()
 dest=ROOT/'assets/models/radio_tower'; dest.mkdir(parents=True,exist_ok=True)
-source_dir=ROOT/'blender/exterior/radio_tower'; source_dir.mkdir(parents=True,exist_ok=True)
-bpy.ops.wm.save_as_mainfile(filepath=str(source_dir/'radio_tower.blend'))
-bpy.ops.export_scene.gltf(filepath=str(dest/'radio_tower.glb'),export_format='GLB',export_yup=True,export_cameras=False,export_lights=False)
+bpy.ops.export_scene.gltf(filepath=str(TEMP/'radio_tower.glb'),export_format='GLB',export_yup=True,export_cameras=False,export_lights=False)
 (dest/'license.txt').write_bytes((TEMP/'license.txt').read_bytes())
-(dest/'authoring.json').write_text(json.dumps({'height':deck+3.04,'deck_height':deck,'ladder_bottom':[0,.15,.05],'ladder_top':[0,deck+.15,.05],'top_exit':[0,deck+.06,1.25],'bottom_exit':[0,.12,1.3],'original_mast_height':16.1689,'sections':16,'source_archive':SOURCE.name},indent=2)+'\n')
+(dest/'authoring.json').write_text(json.dumps({'height':height,'deck_height':deck,'ladder_bottom':[0,.15,.05],'ladder_top':[0,deck+.15,.05],'top_exit':[0,deck+.08,1.45],'bottom_exit':[0,.12,1.3],'original_mast_height':height,'sections':3,'source_archive':SOURCE.name},indent=2)+'\n')
 # Small independent cartridge for the shared story pickup near the trial computer.
 bpy.ops.object.select_all(action='DESELECT')
 dup=bpy.data.objects.new('radio_module',module_data); bpy.context.scene.collection.objects.link(dup)
 dup.select_set(True); dup.parent=None
 for v in dup.data.vertices: v.co-=Vector((1.04,-1.1,deck+.85))
 dup.name='radio_module'
-bpy.ops.export_scene.gltf(filepath=str(dest/'radio_module.glb'),export_format='GLB',use_selection=True,export_yup=True,export_cameras=False,export_lights=False)
-print('RADIO TOWER AUTHORED',deck+3.04,'m; service deck',deck)
+bpy.ops.export_scene.gltf(filepath=str(TEMP/'radio_module.glb'),export_format='GLB',use_selection=True,export_yup=True,export_cameras=False,export_lights=False)
+
+print('RADIO TOWER AUTHORED',height,'m; service deck',deck)
 
 # Godot extracts embedded image names to files: enforce repository naming there too.
-for target in [dest/'radio_tower.glb', dest/'radio_module.glb']:
+for target in [TEMP/'radio_tower.glb', TEMP/'radio_module.glb']:
     raw=target.read_bytes(); size=struct.unpack_from('<I',raw,12)[0]
     document=json.loads(raw[20:20+size])
     for im in document.get('images',[]):
@@ -175,3 +165,7 @@ for target in [dest/'radio_tower.glb', dest/'radio_module.glb']:
     encoded=json.dumps(document,separators=(',',':')).encode(); encoded+=b' '*((-len(encoded))%4)
     rest=raw[20+size:]
     target.write_bytes(struct.pack('<III',0x46546c67,2,20+len(encoded)+len(rest))+struct.pack('<II',len(encoded),0x4e4f534a)+encoded+rest)
+    output=dest/target.name
+    if not output.exists() or output.read_bytes()!=target.read_bytes():
+        output.write_bytes(target.read_bytes())
+scratch.cleanup()

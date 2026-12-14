@@ -10,11 +10,12 @@ uniform float visibility_distance = 22.8;
 uniform vec3 storm_color : source_color = vec3(0.73,0.80,0.88);
 uniform float ground_height = -1000.0;
 uniform float gust = 0.0;
+uniform float drift_phase = 0.0;
 uniform float strength = 1.0;
 uniform float diffuse_weather_light = 1.0;
 uniform vec2 wind_direction = vec2(0.94, 0.34);
-uniform vec4 lamp_position_radius[4];
-uniform vec4 lamp_color_energy[4];
+uniform vec4 lamp_position_radius[20];
+uniform vec4 lamp_color_energy[20];
 uniform int lamp_count = 0;
 
 vec2 intersect_room(vec3 origin, vec3 inverse_direction, vec3 lower, vec3 upper, float distance_limit) {
@@ -37,7 +38,8 @@ vec3 lamp_scatter(vec3 camera, vec3 ray, float surface_distance) {
   float spread = dot(lateral, lateral) / (radius * radius);
   if (spread > 8.0) { continue; }
   // Integrate over the illuminated pocket of air, clipped at the visible surface.
-  float illuminated_air = smoothstep(-0.64, 0.52, (surface_distance - along_ray) / radius);
+  float illuminated_air = smoothstep(-0.3, 0.08, (surface_distance - along_ray) / radius);
+  illuminated_air *= smoothstep(0.0, 3.5, along_ray);
   float transmitted = exp(-along_ray / mix(67.0, 40.0, gust));
   float glow = (exp(-spread * 8.0) * 0.74 + exp(-spread * 1.42) * 0.44 + exp(-spread * 0.60) * 0.09);
   scatter += lamp_color_energy[i].rgb * (glow * illuminated_air * transmitted * lamp_color_energy[i].a);
@@ -91,17 +93,18 @@ void fragment() {
  vec3 ray = normalize(world_offset);
  vec3 midpoint = CAMERA_POSITION_WORLD + ray * (distance_to_surface * 0.42);
  vec2 across_wind = vec2(-wind_direction.y, wind_direction.x);
- float drift = dot(midpoint.xz, wind_direction) * 0.19 - TIME * mix(0.69, 1.32, gust);
+ float drift = dot(midpoint.xz, wind_direction) * 0.19 - drift_phase;
  float crosswind = dot(midpoint.xz, across_wind) * 0.28;
  float bands = smoothstep(-0.55, 0.95, sin(drift + sin(crosswind) * 1.28) * 0.69
   + sin(0.58 * drift - crosswind * 0.61) * 0.31);
  float ground_fog = exp(-max(midpoint.y - ground_height, 0.0) * 0.67);
  // Narrow spindrift filaments travel inside broader, slower gust fronts.
  float ribbon = smoothstep(-0.4, 0.85, sin(crosswind * 4.7 + drift * 0.72 + bands * 2.1));
- float density = mix(0.91, 1.0, bands) + ground_fog * mix(0.12, 0.29, gust) * bands * (0.45 + 0.55 * ribbon);
+ float density = mix(0.91, 1.0, bands) + ground_fog * mix(0.10, 0.23, gust) * bands * (0.45 + 0.55 * ribbon);
  // Keep a little contrast beyond the near snow curtain between gusts.
  // The remaining transmission falls off with distance, including at the horizon.
- float snow_curtain = smoothstep(curtain_start, visibility_distance, outdoors * density);
+ float path = max(outdoors * density - curtain_start, 0.0) / max(visibility_distance - curtain_start, 1.0);
+ float snow_curtain = 1.0 - exp(-3.65 * path * path);
  float distant_haze = 1.0 - exp(-max(outdoors - visibility_distance, 0.0) / (visibility_distance * 1.15));
  float curtain_weight = mix(0.9, 0.995, gust);
  float fog = mix(distant_haze, snow_curtain, curtain_weight) * strength;
@@ -114,19 +117,22 @@ void fragment() {
  float high_haze = 1.0 - exp(-outdoors / 51.0);
  fog = mix(fog, high_haze * strength, opening);
  float elevation = smoothstep(-0.3, 0.45, direction.y);
- vec3 low_color = storm_color * vec3(0.76, 0.82, 0.89);
+ vec3 low_color = storm_color * vec3(0.79, 0.84, 0.895);
  vec3 sky_color = storm_color * vec3(0.88, 0.92, 0.97);
  // Fade local structure before the horizon to avoid projecting stripes onto the sky.
- float local_weight = (1.0 - smoothstep(14.0, 42.0, distance_to_surface)) * (1.0 - smoothstep(0.02, 0.32, ray.y));
- float veil = 0.94 + local_weight * ((bands - 0.5) * 0.13 + 0.075 * ribbon * ground_fog);
+ float local_weight = (1.0 - smoothstep(visibility_distance * 0.65, visibility_distance * 1.65, distance_to_surface)) * (1.0 - smoothstep(0.02, 0.32, ray.y));
+ float veil = 0.94 + local_weight * ((bands - 0.5) * 0.09 + 0.045 * ribbon * ground_fog);
  ALBEDO = mix(low_color, sky_color, elevation) * diffuse_weather_light * veil;
- if (fog > 0.001 && lamp_count > 0) {
-  ALBEDO += lamp_scatter(CAMERA_POSITION_WORLD, ray, distance_to_surface);
- }
+
  // Distant clouds stay visible only above the horizon. Terrain and props retain
  // the authored visibility, including objects behind a transparent window.
- if (depth <= 0.000002) {
-  fog *= 1.0 - mix(0.58, 0.42, gust) * smoothstep(0.14, 0.46, direction.y);
+ if (distance_to_surface > 60.0) {
+  fog *= 1.0 - mix(0.54, 0.28, gust) * smoothstep(mix(0.14, 0.36, gust), 0.65, direction.y) * smoothstep(60.0, 150.0, distance_to_surface);
+ }
+ // Scattering depends on the path to the lamp, not on the distant sky behind it.
+ if (lamp_count > 0) {
+  vec3 air = lamp_scatter(CAMERA_POSITION_WORLD, ray, distance_to_surface);
+  ALBEDO += air * strength * mix(0.42, 0.56, gust) / max(fog, 0.12);
  }
  ALPHA = fog;
 }

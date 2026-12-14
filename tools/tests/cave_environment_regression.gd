@@ -74,8 +74,8 @@ func run():
 		var at:=curve.sample_baked(total-back,true)+Vector3.UP*1.3
 		check(not space.intersect_ray(PhysicsRayQueryParameters3D.create(at,exit+Vector3.RIGHT*6,1)).is_empty(),"Stone screen blocks exterior sightline from %.0fm before exit"%back)
 	var data=snow.get_node("Terrain3D").data
-	check(data.get_region_count()==48,"48 authored Terrain3D regions")
-	for at in [Vector3(350,0,2),Vector3(600,0,0),Vector3(1200,0,400),Vector3(1400,0,-600)]:
+	check(data.get_region_count()==20,"20 authored Terrain3D regions")
+	for at in [Vector3(350,0,2),Vector3(600,0,0),Vector3(570,0,350),Vector3(590,0,-360)]:
 		check(is_finite(data.get_height(at)),"Terrain exists at "+str(at))
 	check(absf(data.get_height(Vector3(350,0,2))+156.39)<0.2,"Exterior apron joins cave floor")
 	check(snow.get_node("WorldSafetyBoundary/DepthBarrier").position.y< -210,"Safety plane below cave")

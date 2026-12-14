@@ -47,6 +47,7 @@ func run() -> void:
 	var rig := Node3D.new(); rig.name="RadioTower"; root.add_child(rig)
 	var model: Node3D=load("res://assets/models/radio_tower/radio_tower.glb").instantiate()
 	model.name="Visual"; rig.add_child(model)
+	model.set_script(load("res://scripts/effects/mast_rime.gd"))
 	var geometry := StaticBody3D.new(); geometry.name="StructureCollision"; rig.add_child(geometry)
 	var faces := PackedVector3Array()
 	var gate_faces := PackedVector3Array()
@@ -76,7 +77,7 @@ func run() -> void:
 	var library := AnimationLibrary.new(); library.add_animation(&"open",animation); ap.add_animation_library(&"",library)
 	var route := LadderRoute.new(); route.name="Ladder"
 	marker(route,"Bottom",Vector3(0,.15,.05)); marker(route,"Top",Vector3(0,deck+.15,.05))
-	marker(route,"BottomExit",Vector3(0,.12,1.3)); marker(route,"TopExit",Vector3(0,deck+.08,1.25))
+	marker(route,"BottomExit",Vector3(0,.12,1.3)); marker(route,"TopExit",Vector3(0,deck+.08,1.45))
 	rig.add_child(route)
 	for pair in [["LowerAccess",Vector3(0,1.2,.05)],["UpperAccess",Vector3(0,deck+1,1.2)]]:
 		var access := StaticBody3D.new(); access.name=pair[0]; access.set_script(load("res://scripts/gameplay/ladder_interaction.gd")); access.collision_layer=4

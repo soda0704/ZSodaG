@@ -44,17 +44,17 @@ func run():
 	var positions:PackedVector3Array=fixed_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var seam_vertices:=0;var max_gap:=0.0;var min_gap:=INF
 	for p in positions:
-		if (is_equal_approx(p.x,-510) or is_equal_approx(p.x,1534)) and absf(p.z)<=766 or (is_equal_approx(absf(p.z),766) and p.x>=-510 and p.x<=1534):
+		if (is_equal_approx(p.x,-510) or is_equal_approx(p.x,766)) and absf(p.z)<=510 or (is_equal_approx(absf(p.z),510) and p.x>=-510 and p.x<=766):
 			var h:float=terrain.data.get_height(p)
 			if is_finite(h):max_gap=maxf(max_gap,h-p.y);min_gap=minf(min_gap,h-p.y);seam_vertices+=1
 	print("BACKDROP SEAM vertices=",seam_vertices," inset range=",min_gap,"..",max_gap)
-	check(seam_vertices>=7000 and min_gap>0.0 and max_gap<.1,"full background perimeter stays less than 10 cm below Terrain3D, without coincident faces")
+	check(seam_vertices>=4592 and min_gap>0.0 and max_gap<.1,"full background perimeter stays less than 10 cm below Terrain3D, without coincident faces")
 	var views:=[
-		["west",Vector3(-490,0,0),Vector3(-850,8,0)],
-		["north",Vector3(-100,0,-740),Vector3(-100,8,-1100)],
-		["south",Vector3(0,0,735),Vector3(0,8,1100)],
-		["east-lower",Vector3(1500,0,50),Vector3(1900,-160,50)],
-		["corner-lower",Vector3(1500,0,735),Vector3(1900,-160,1100)],
+		["west",Vector3(-365,0,0),Vector3(-850,8,0)],
+		["north",Vector3(-100,0,-366),Vector3(-100,8,-1100)],
+		["south",Vector3(0,0,366),Vector3(0,8,1100)],
+		["east-lower",Vector3(590,0,50),Vector3(1900,-160,50)],
+		["corner-lower",Vector3(590,0,366),Vector3(1900,-160,1100)],
 		["cave-rim",Vector3(200,0,0),Vector3(400,-140,0)]
 	]
 	for view in views:

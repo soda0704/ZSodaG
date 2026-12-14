@@ -670,6 +670,15 @@ vec3 polar_stream_sample(vec2 p) {
 void extra_polar_surfaces(vec3 p, out float bed, out float coast) {
  bed = 0.0;
  coast = 0.0;
+ // Match the three new water surfaces. Suppress powder below the shoreline.
+ bool east_channel = p.x > 45.0 && p.x < 165.0 && p.z > -309.0 && p.z < 80.0;
+ bool west_channel = p.x > -327.0 && ((p.x < -182.0 && p.z > -305.0 && p.z < -159.0)
+  || (p.x < -229.0 && p.z > 133.0 && p.z < 265.0));
+ if (east_channel || west_channel) {
+  float shore = p.y + (east_channel ? 5.7 : 6.7);
+  bed = 1.0 - smoothstep(-0.15, 0.2, shore);
+  coast = smoothstep(-0.2, 0.12, shore) * (1.0 - smoothstep(0.18, 1.2, shore));
+ }
  // Even the most contracted shoreline has no coverage beyond 1.5 / (1 - 0.12 - 0.07).
  vec2 east = (p.xz - vec2(105.0, 95.0)) / vec2(32.0, 12.0);
  if (dot(east, east) < 3.46) {
@@ -978,7 +987,9 @@ void fragment() {
  vec2 ice_dx = dFdx(ice_uv);
  vec2 ice_dy = dFdy(ice_uv);
  if (ice_cover > 0.0) {
-  vec3 frosted_ice = mix(vec3(0.62, 0.73, 0.76), textureGrad(polar_ice_color, ice_uv, ice_dx, ice_dy).rgb * vec3(0.78, 0.88, 0.92), 0.45);
+  vec3 ice_ray = refract(normalize(v_vertex-CAMERA_POSITION_WORLD),normalize(w_normal),.763);
+  float veins = textureGrad(polar_ice_color,ice_uv + ice_ray.xz*.021,ice_dx,ice_dy).r;
+  vec3 frosted_ice = mix(vec3(.085,.225,.29),vec3(.73,.88,.94),smoothstep(.02,.57,veins));
   ALBEDO = mix(ALBEDO, frosted_ice, ice_cover);
   ROUGHNESS = mix(ROUGHNESS, textureGrad(polar_ice_rough, ice_uv, ice_dx, ice_dy).r * 0.45 + 0.35, ice_cover);
   vec2 ice_xy = (textureGrad(polar_ice_normal, ice_uv, ice_dx, ice_dy).rg * 2.0 - 1.0) * 0.38;
@@ -1034,15 +1045,33 @@ void fragment() {
   vec2 snow_dy = snow_warp * dFdy(snow_uv);
   vec4 scan = textureGrad(entry_snow_albedo, snow_at, snow_dx, snow_dy);
   vec4 detail = textureGrad(entry_snow_normal_rough, snow_at, snow_dx, snow_dy);
-  vec3 snow_col = mix(scan.rgb * 1.07, vec3(0.83, 0.86, 0.89), 0.12 + winter_cover * 0.14);
+  // Wind combs the exposed snow across the prevailing ENE drift.
+  mat2 wind_frame = mat2(vec2(.928, -.371),vec2(.371,.928));
+  vec2 wind_uv = wind_frame * snow_position * vec2(.076,.48);
+  vec2 wind_dx = wind_frame * route_dx * vec2(.076,.48);
+  vec2 wind_dy = wind_frame * route_dy * vec2(.076,.48);
+  float flute = textureGrad(entry_snow_height,wind_uv + large_breakup * .09,wind_dx,wind_dy).r;
+  float scour = smoothstep(.18,.83,flute) * (1.0 - packed_coverage);
+  float leeward = clamp(.5 + dot(w_normal.xz,vec2(.928,.371)),0.,1.);
+  vec3 powder_tint = mix(vec3(.79,.88,.99),vec3(1.0,.993,.974),leeward*.58+scour*.42);
+  vec3 snow_col = mix(scan.rgb * 1.055,vec3(.85,.89,.93),.13 + winter_cover*.08);
+  snow_col *= powder_tint * (.935 + .105 * scour + .048 * large_breakup);
+  float scarp = smoothstep(.32,.68,1.0-w_normal.y) * smoothstep(55.,95.,length(snow_position));
+  rock = max(rock, scarp * smoothstep(.18,.58,large_breakup+.24));
   vec3 rock_col = vec3(0.0);
   if (rock > 0.0) {
    rock_col = textureGrad(snow_exposed_rock, snow_position / 5.8, route_dx / 5.8, route_dy / 5.8).rgb;
-   rock_col = mix(vec3(0.27, 0.31, 0.34), rock_col, 0.53);
+   if (scarp > .01) {
+    vec2 wall_uv = vec2(abs(w_normal.x)>abs(w_normal.z)?v_vertex.z:v_vertex.x,v_vertex.y);
+    vec3 face = textureGrad(snow_exposed_rock,wall_uv / 7.5,dFdx(wall_uv)/7.5,dFdy(wall_uv)/7.5).rgb;
+    rock_col = mix(rock_col,face,scarp);
+   }
+   rock_col = mix(vec3(.16,.19,.23),rock_col,.68);
   }
   ALBEDO = mix(ALBEDO, mix(snow_col, rock_col, rock), surface_cover);
   ROUGHNESS = mix(ROUGHNESS, mix(clamp(detail.a, 0.68, 0.91), 0.86, rock), surface_cover);
-  vec2 relief_xy = (detail.xy * 2.0 - 1.0) * mix(0.64, 0.37, winter_cover) * (1.0 - rock * 0.65);
+  vec2 relief_xy = (detail.xy * 2.0 - 1.0) * mix(0.68, 0.48, winter_cover) * (1.0 - rock * 0.65);
+  relief_xy += vec2(-.371,.928)*(scour-.5)*.12*(1.-rock);
   vec3 grain_normal = normalize(vec3(relief_xy, 1.0));
   NORMAL_MAP = normalize(mix(NORMAL_MAP * 2.0 - 1.0, grain_normal, surface_cover)) * 0.5 + 0.5;
   NORMAL_MAP_DEPTH = mix(NORMAL_MAP_DEPTH, 1.0, surface_cover);
@@ -1137,6 +1166,19 @@ void fragment() {
   NORMAL_MAP_DEPTH = mix(NORMAL_MAP_DEPTH, 1.0, packed_coverage);
   packed_ao = mix(packed_ao, path_ao, packed_coverage);
  }
+ // Partly filled prints between the delivery stack and the garage.
+ if (route_point.x > -46.5 && route_point.x < -43.0 && route_point.y > -8.7 && route_point.y < -2.3) {
+  float along = route_point.y + 8.6;
+  float stride = floor(along / 0.63);
+  float side = mod(stride, 2.0) * 2.0 - 1.0;
+  vec2 sole = vec2(route_point.x + 45.1 - along * .195 + .10 * side + .06 * sin(stride * 2.7),
+                   mod(along, .63) - .31);
+  sole.x -= sole.y * (.18 - side * .11);
+  float print_mask = 1.0 - smoothstep(.62, 1.18, length(sole * vec2(14.0,6.3)));
+  float wear = print_mask * (.36 + .23 * cos(stride * 2.13)) * (1.0 - smoothstep(4.0,6.0,along));
+  ALBEDO *= 1.0 - wear * .35;
+  ROUGHNESS = mix(ROUGHNESS, .54, wear);
+ }
  // Vehicle treads and boots polish small patches where compressed snow refreezes.
  // Reuse the scanned ice roughness and normal without changing snow contact or depth.
  if (route_snow_polyhaven && portal_ice_strength > 0.0 && apron_x > -4.4 && apron_x < 8.0
@@ -1210,4 +1252,3 @@ void fragment() {
  cloud_receiver_specular = SPECULAR;
 
 }
-

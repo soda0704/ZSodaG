@@ -1,0 +1,998 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/effects/mast_rime.gd" id="rime"]
+[ext_resource type="PackedScene" path="res://assets/models/environment/deep_space_network/dsn34.glb" id="dsn"]
+[ext_resource type="ArrayMesh" path="res://assets/models/architecture/arctic_base_rebuild/weather_mast.res" id="weather"]
+[ext_resource type="PackedScene" path="res://assets/models/environment/west_approach/approach_beacon.glb" id="approach_beacon"]
+[ext_resource type="PackedScene" path="res://assets/models/environment/west_approach/windsock.glb" id="windsock"]
+[ext_resource type="PackedScene" path="res://assets/models/environment/west_approach/cargo_pallet.glb" id="cargo_pallet"]
+[ext_resource type="PackedScene" path="res://assets/models/environment/west_approach/entry_post.glb" id="entry_post"]
+[ext_resource type="ArrayMesh" path="res://assets/models/modular_scifi_megakit/meshes/platform_metal.res" id="platform_metal"]
+[ext_resource type="ArrayMesh" path="res://assets/models/modular_scifi_megakit/meshes/prop_rail_4.res" id="prop_rail_4"]
+[ext_resource type="ArrayMesh" path="res://assets/models/modular_scifi_megakit/meshes/column_simple.res" id="column_simple"]
+[ext_resource type="ArrayMesh" path="res://assets/models/modular_scifi_megakit/meshes/column_round.res" id="column_round"]
+[ext_resource type="ArrayMesh" path="res://assets/models/modular_scifi_megakit/meshes/prop_cable_1.res" id="prop_cable_1"]
+[ext_resource type="ArrayMesh" path="res://assets/models/modular_scifi_megakit/meshes/prop_clamp.res" id="prop_clamp"]
+[ext_resource type="ArrayMesh" path="res://assets/environments/snow/meshes/rock_0.res" id="rock_0"]
+[ext_resource type="ArrayMesh" path="res://assets/environments/snow/meshes/rock_1.res" id="rock_1"]
+[ext_resource type="ArrayMesh" path="res://assets/environments/snow/meshes/rock_2.res" id="rock_2"]
+[ext_resource type="ArrayMesh" path="res://assets/environments/snow/meshes/rock_3.res" id="rock_3"]
+[ext_resource type="ArrayMesh" path="res://assets/environments/snow/meshes/rock_4.res" id="rock_4"]
+[ext_resource type="ArrayMesh" path="res://assets/environments/snow/meshes/rock_5.res" id="rock_5"]
+
+[sub_resource type="BoxShape3D" id="s0"]
+size = Vector3(0.9, 3, 0.9)
+
+[sub_resource type="BoxShape3D" id="s1"]
+size = Vector3(28, 0.32, 4)
+
+[sub_resource type="BoxShape3D" id="s2"]
+size = Vector3(28, 1.04, 0.105)
+
+[sub_resource type="BoxShape3D" id="s3"]
+size = Vector3(0.48, 0.5745, 0.48)
+
+[sub_resource type="BoxShape3D" id="s4"]
+size = Vector3(0.48, 6.2688, 0.48)
+
+[sub_resource type="BoxShape3D" id="s5"]
+size = Vector3(0.48, 6.9935, 0.48)
+
+[sub_resource type="BoxShape3D" id="s6"]
+size = Vector3(0.48, 0.5493, 0.48)
+
+[sub_resource type="BoxShape3D" id="s7"]
+size = Vector3(0.48, 0.4222, 0.48)
+
+[sub_resource type="BoxShape3D" id="s8"]
+size = Vector3(0.48, 6.0919, 0.48)
+
+[sub_resource type="BoxShape3D" id="s9"]
+size = Vector3(0.48, 6.9398, 0.48)
+
+[sub_resource type="BoxShape3D" id="s10"]
+size = Vector3(0.48, 0.6802, 0.48)
+
+[sub_resource type="BoxShape3D" id="s11"]
+size = Vector3(0.21, 1.26, 0.21)
+
+[sub_resource type="BoxShape3D" id="s12"]
+size = Vector3(0.18, 5.4, 0.18)
+
+[sub_resource type="BoxShape3D" id="s13"]
+size = Vector3(0.32, 1.86, 0.32)
+
+[sub_resource type="BoxShape3D" id="s14"]
+size = Vector3(0.22, 1.4, 0.22)
+
+[sub_resource type="BoxShape3D" id="s15"]
+size = Vector3(1, 0.15, 1.04)
+
+[sub_resource type="BoxShape3D" id="s16"]
+size = Vector3(1.331, 1.375, 1.331)
+
+[sub_resource type="BoxShape3D" id="s17"]
+size = Vector3(1.0043, 1.0375, 1.0043)
+
+[sub_resource type="BoxShape3D" id="s18"]
+size = Vector3(1.5246, 1.575, 1.5246)
+
+[sub_resource type="BoxShape3D" id="s19"]
+size = Vector3(0.7623, 0.7875, 0.7623)
+
+[sub_resource type="BoxShape3D" id="s24"]
+size = Vector3(2.541, 2.625, 2.541)
+
+[sub_resource type="BoxShape3D" id="s25"]
+size = Vector3(1.694, 1.75, 1.694)
+
+[sub_resource type="BoxShape3D" id="s26"]
+size = Vector3(2.057, 2.125, 2.057)
+
+[sub_resource type="BoxShape3D" id="s27"]
+size = Vector3(2.662, 2.75, 2.662)
+
+[sub_resource type="BoxShape3D" id="s28"]
+size = Vector3(2.42, 2.5, 2.42)
+
+[sub_resource type="BoxShape3D" id="s29"]
+size = Vector3(1.5125, 1.5625, 1.5125)
+
+[sub_resource type="CylinderShape3D" id="base20"]
+height = 1.6
+radius = 5.55
+
+[sub_resource type="CylinderShape3D" id="base28"]
+height = 2.24
+radius = 7.8
+
+[node name="SurfaceWorks" type="Node3D"]
+script = ExtResource("rime")
+cover_supplies = true
+
+[node name="Observatories" type="StaticBody3D" parent="."]
+
+[node name="South" parent="Observatories" instance=ExtResource("dsn")]
+position = Vector3(-117, -2.3902, 186)
+rotation = Vector3(0, -0.65, 0)
+scale = Vector3(0.591006, 0.591006, 0.591006)
+
+[node name="SouthBase" type="CollisionShape3D" parent="Observatories"]
+position = Vector3(-117, -1.59234, 186)
+shape = SubResource("base20")
+
+[node name="North" parent="Observatories" instance=ExtResource("dsn")]
+position = Vector3(170, -1.732, -105)
+rotation = Vector3(0, 2.3, 0)
+scale = Vector3(0.827408, 0.827408, 0.827408)
+
+[node name="NorthBase" type="CollisionShape3D" parent="Observatories"]
+position = Vector3(170, -0.614999, -105)
+shape = SubResource("base28")
+
+[node name="WeatherStations" type="StaticBody3D" parent="."]
+
+[node name="Sensor0" parent="WeatherStations" type="MeshInstance3D"]
+position = Vector3(-12, -2.298, -116)
+scale = Vector3(5.7, 5.7, 5.7)
+mesh = ExtResource("weather")
+layers = 65537
+visibility_range_end = 310
+visibility_range_end_margin = 8.0
+
+[node name="Sensor0Body" type="CollisionShape3D" parent="WeatherStations"]
+position = Vector3(-12, -0.748, -116)
+shape = SubResource("s0")
+
+[node name="Sensor1" parent="WeatherStations" type="MeshInstance3D"]
+position = Vector3(32, -2.8896, -148)
+scale = Vector3(8.9, 8.9, 8.9)
+mesh = ExtResource("weather")
+layers = 65537
+visibility_range_end = 310
+visibility_range_end_margin = 8.0
+
+[node name="Sensor1Body" type="CollisionShape3D" parent="WeatherStations"]
+position = Vector3(32, -1.3396, -148)
+shape = SubResource("s0")
+
+[node name="Sensor2" parent="WeatherStations" type="MeshInstance3D"]
+position = Vector3(5, -3.0476, -74)
+scale = Vector3(5.1, 5.1, 5.1)
+mesh = ExtResource("weather")
+layers = 65537
+visibility_range_end = 310
+visibility_range_end_margin = 8.0
+
+[node name="Sensor2Body" type="CollisionShape3D" parent="WeatherStations"]
+position = Vector3(5, -1.4976, -74)
+shape = SubResource("s0")
+
+[node name="EastCrossing" type="StaticBody3D" parent="."]
+
+[node name="Deck0" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(73, -0.4, 14)
+mesh = ExtResource("platform_metal")
+layers = 65537
+visibility_range_end = 220
+visibility_range_end_margin = 8.0
+
+[node name="Rail0_0" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(71, -0.4, 12.1)
+rotation = Vector3(0, -1.5708, 0)
+scale = Vector3(1, 1.25, 1)
+mesh = ExtResource("prop_rail_4")
+layers = 65537
+visibility_range_end = 150
+visibility_range_end_margin = 8.0
+
+[node name="Beam0_0" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(71, -0.61, 12.1)
+scale = Vector3(0.72, 0.8, 0.42)
+mesh = ExtResource("column_simple")
+layers = 65537
+visibility_range_end = 180
+visibility_range_end_margin = 8.0
+rotation = Vector3(0, 0, -1.57079633)
+
+[node name="Rail0_1" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(71, -0.4, 15.9)
+rotation = Vector3(0, -1.5708, 0)
+scale = Vector3(1, 1.25, 1)
+mesh = ExtResource("prop_rail_4")
+layers = 65537
+visibility_range_end = 150
+visibility_range_end_margin = 8.0
+
+[node name="Beam0_1" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(71, -0.61, 15.9)
+scale = Vector3(0.72, 0.8, 0.42)
+mesh = ExtResource("column_simple")
+layers = 65537
+visibility_range_end = 180
+visibility_range_end_margin = 8.0
+rotation = Vector3(0, 0, -1.57079633)
+
+[node name="Deck1" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(77, -0.4, 14)
+mesh = ExtResource("platform_metal")
+layers = 65537
+visibility_range_end = 220
+visibility_range_end_margin = 8.0
+
+[node name="Rail1_0" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(75, -0.4, 12.1)
+rotation = Vector3(0, -1.5708, 0)
+scale = Vector3(1, 1.25, 1)
+mesh = ExtResource("prop_rail_4")
+layers = 65537
+visibility_range_end = 150
+visibility_range_end_margin = 8.0
+
+[node name="Beam1_0" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(75, -0.61, 12.1)
+scale = Vector3(0.72, 0.8, 0.42)
+mesh = ExtResource("column_simple")
+layers = 65537
+visibility_range_end = 180
+visibility_range_end_margin = 8.0
+rotation = Vector3(0, 0, -1.57079633)
+
+[node name="Rail1_1" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(75, -0.4, 15.9)
+rotation = Vector3(0, -1.5708, 0)
+scale = Vector3(1, 1.25, 1)
+mesh = ExtResource("prop_rail_4")
+layers = 65537
+visibility_range_end = 150
+visibility_range_end_margin = 8.0
+
+[node name="Beam1_1" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(75, -0.61, 15.9)
+scale = Vector3(0.72, 0.8, 0.42)
+mesh = ExtResource("column_simple")
+layers = 65537
+visibility_range_end = 180
+visibility_range_end_margin = 8.0
+rotation = Vector3(0, 0, -1.57079633)
+
+[node name="Deck2" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(81, -0.4, 14)
+mesh = ExtResource("platform_metal")
+layers = 65537
+visibility_range_end = 220
+visibility_range_end_margin = 8.0
+
+[node name="Rail2_0" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(79, -0.4, 12.1)
+rotation = Vector3(0, -1.5708, 0)
+scale = Vector3(1, 1.25, 1)
+mesh = ExtResource("prop_rail_4")
+layers = 65537
+visibility_range_end = 150
+visibility_range_end_margin = 8.0
+
+[node name="Beam2_0" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(79, -0.61, 12.1)
+scale = Vector3(0.72, 0.8, 0.42)
+mesh = ExtResource("column_simple")
+layers = 65537
+visibility_range_end = 180
+visibility_range_end_margin = 8.0
+rotation = Vector3(0, 0, -1.57079633)
+
+[node name="Rail2_1" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(79, -0.4, 15.9)
+rotation = Vector3(0, -1.5708, 0)
+scale = Vector3(1, 1.25, 1)
+mesh = ExtResource("prop_rail_4")
+layers = 65537
+visibility_range_end = 150
+visibility_range_end_margin = 8.0
+
+[node name="Beam2_1" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(79, -0.61, 15.9)
+scale = Vector3(0.72, 0.8, 0.42)
+mesh = ExtResource("column_simple")
+layers = 65537
+visibility_range_end = 180
+visibility_range_end_margin = 8.0
+rotation = Vector3(0, 0, -1.57079633)
+
+[node name="Deck3" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(85, -0.4, 14)
+mesh = ExtResource("platform_metal")
+layers = 65537
+visibility_range_end = 220
+visibility_range_end_margin = 8.0
+
+[node name="Rail3_0" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(83, -0.4, 12.1)
+rotation = Vector3(0, -1.5708, 0)
+scale = Vector3(1, 1.25, 1)
+mesh = ExtResource("prop_rail_4")
+layers = 65537
+visibility_range_end = 150
+visibility_range_end_margin = 8.0
+
+[node name="Beam3_0" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(83, -0.61, 12.1)
+scale = Vector3(0.72, 0.8, 0.42)
+mesh = ExtResource("column_simple")
+layers = 65537
+visibility_range_end = 180
+visibility_range_end_margin = 8.0
+rotation = Vector3(0, 0, -1.57079633)
+
+[node name="Rail3_1" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(83, -0.4, 15.9)
+rotation = Vector3(0, -1.5708, 0)
+scale = Vector3(1, 1.25, 1)
+mesh = ExtResource("prop_rail_4")
+layers = 65537
+visibility_range_end = 150
+visibility_range_end_margin = 8.0
+
+[node name="Beam3_1" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(83, -0.61, 15.9)
+scale = Vector3(0.72, 0.8, 0.42)
+mesh = ExtResource("column_simple")
+layers = 65537
+visibility_range_end = 180
+visibility_range_end_margin = 8.0
+rotation = Vector3(0, 0, -1.57079633)
+
+[node name="Deck4" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(89, -0.4, 14)
+mesh = ExtResource("platform_metal")
+layers = 65537
+visibility_range_end = 220
+visibility_range_end_margin = 8.0
+
+[node name="Rail4_0" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(87, -0.4, 12.1)
+rotation = Vector3(0, -1.5708, 0)
+scale = Vector3(1, 1.25, 1)
+mesh = ExtResource("prop_rail_4")
+layers = 65537
+visibility_range_end = 150
+visibility_range_end_margin = 8.0
+
+[node name="Beam4_0" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(87, -0.61, 12.1)
+scale = Vector3(0.72, 0.8, 0.42)
+mesh = ExtResource("column_simple")
+layers = 65537
+visibility_range_end = 180
+visibility_range_end_margin = 8.0
+rotation = Vector3(0, 0, -1.57079633)
+
+[node name="Rail4_1" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(87, -0.4, 15.9)
+rotation = Vector3(0, -1.5708, 0)
+scale = Vector3(1, 1.25, 1)
+mesh = ExtResource("prop_rail_4")
+layers = 65537
+visibility_range_end = 150
+visibility_range_end_margin = 8.0
+
+[node name="Beam4_1" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(87, -0.61, 15.9)
+scale = Vector3(0.72, 0.8, 0.42)
+mesh = ExtResource("column_simple")
+layers = 65537
+visibility_range_end = 180
+visibility_range_end_margin = 8.0
+rotation = Vector3(0, 0, -1.57079633)
+
+[node name="Deck5" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(93, -0.4, 14)
+mesh = ExtResource("platform_metal")
+layers = 65537
+visibility_range_end = 220
+visibility_range_end_margin = 8.0
+
+[node name="Rail5_0" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(91, -0.4, 12.1)
+rotation = Vector3(0, -1.5708, 0)
+scale = Vector3(1, 1.25, 1)
+mesh = ExtResource("prop_rail_4")
+layers = 65537
+visibility_range_end = 150
+visibility_range_end_margin = 8.0
+
+[node name="Beam5_0" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(91, -0.61, 12.1)
+scale = Vector3(0.72, 0.8, 0.42)
+mesh = ExtResource("column_simple")
+layers = 65537
+visibility_range_end = 180
+visibility_range_end_margin = 8.0
+rotation = Vector3(0, 0, -1.57079633)
+
+[node name="Rail5_1" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(91, -0.4, 15.9)
+rotation = Vector3(0, -1.5708, 0)
+scale = Vector3(1, 1.25, 1)
+mesh = ExtResource("prop_rail_4")
+layers = 65537
+visibility_range_end = 150
+visibility_range_end_margin = 8.0
+
+[node name="Beam5_1" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(91, -0.61, 15.9)
+scale = Vector3(0.72, 0.8, 0.42)
+mesh = ExtResource("column_simple")
+layers = 65537
+visibility_range_end = 180
+visibility_range_end_margin = 8.0
+rotation = Vector3(0, 0, -1.57079633)
+
+[node name="Deck6" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(97, -0.4, 14)
+mesh = ExtResource("platform_metal")
+layers = 65537
+visibility_range_end = 220
+visibility_range_end_margin = 8.0
+
+[node name="Rail6_0" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(95, -0.4, 12.1)
+rotation = Vector3(0, -1.5708, 0)
+scale = Vector3(1, 1.25, 1)
+mesh = ExtResource("prop_rail_4")
+layers = 65537
+visibility_range_end = 150
+visibility_range_end_margin = 8.0
+
+[node name="Beam6_0" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(95, -0.61, 12.1)
+scale = Vector3(0.72, 0.8, 0.42)
+mesh = ExtResource("column_simple")
+layers = 65537
+visibility_range_end = 180
+visibility_range_end_margin = 8.0
+rotation = Vector3(0, 0, -1.57079633)
+
+[node name="Rail6_1" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(95, -0.4, 15.9)
+rotation = Vector3(0, -1.5708, 0)
+scale = Vector3(1, 1.25, 1)
+mesh = ExtResource("prop_rail_4")
+layers = 65537
+visibility_range_end = 150
+visibility_range_end_margin = 8.0
+
+[node name="Beam6_1" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(95, -0.61, 15.9)
+scale = Vector3(0.72, 0.8, 0.42)
+mesh = ExtResource("column_simple")
+layers = 65537
+visibility_range_end = 180
+visibility_range_end_margin = 8.0
+rotation = Vector3(0, 0, -1.57079633)
+
+[node name="DeckBody" type="CollisionShape3D" parent="EastCrossing"]
+position = Vector3(85, -0.56, 14)
+shape = SubResource("s1")
+
+[node name="Rail0Body" type="CollisionShape3D" parent="EastCrossing"]
+position = Vector3(85, 0.12, 12.1)
+shape = SubResource("s2")
+
+[node name="Pier0_0" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(75, -1.2545, 12.1)
+scale = Vector3(0.58, 0.1149, 0.58)
+mesh = ExtResource("column_round")
+layers = 65537
+visibility_range_end = 190
+visibility_range_end_margin = 8.0
+
+[node name="Pier0_0Body" type="CollisionShape3D" parent="EastCrossing"]
+position = Vector3(75, -0.96725, 12.1)
+shape = SubResource("s3")
+
+[node name="Pier1_0" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(81, -6.9488, 12.1)
+scale = Vector3(0.58, 1.25376, 0.58)
+mesh = ExtResource("column_round")
+layers = 65537
+visibility_range_end = 190
+visibility_range_end_margin = 8.0
+
+[node name="Pier1_0Body" type="CollisionShape3D" parent="EastCrossing"]
+position = Vector3(81, -3.8144, 12.1)
+shape = SubResource("s4")
+
+[node name="Pier2_0" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(89, -7.6735, 12.1)
+scale = Vector3(0.58, 1.3987, 0.58)
+mesh = ExtResource("column_round")
+layers = 65537
+visibility_range_end = 190
+visibility_range_end_margin = 8.0
+
+[node name="Pier2_0Body" type="CollisionShape3D" parent="EastCrossing"]
+position = Vector3(89, -4.17675, 12.1)
+shape = SubResource("s5")
+
+[node name="Pier3_0" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(95, -1.2293, 12.1)
+scale = Vector3(0.58, 0.10986, 0.58)
+mesh = ExtResource("column_round")
+layers = 65537
+visibility_range_end = 190
+visibility_range_end_margin = 8.0
+
+[node name="Pier3_0Body" type="CollisionShape3D" parent="EastCrossing"]
+position = Vector3(95, -0.95465, 12.1)
+shape = SubResource("s6")
+
+[node name="Rail1Body" type="CollisionShape3D" parent="EastCrossing"]
+position = Vector3(85, 0.12, 15.9)
+shape = SubResource("s2")
+
+[node name="Pier0_1" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(75, -1.1022, 15.9)
+scale = Vector3(0.58, 0.08444, 0.58)
+mesh = ExtResource("column_round")
+layers = 65537
+visibility_range_end = 190
+visibility_range_end_margin = 8.0
+
+[node name="Pier0_1Body" type="CollisionShape3D" parent="EastCrossing"]
+position = Vector3(75, -0.8911, 15.9)
+shape = SubResource("s7")
+
+[node name="Pier1_1" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(81, -6.7719, 15.9)
+scale = Vector3(0.58, 1.21838, 0.58)
+mesh = ExtResource("column_round")
+layers = 65537
+visibility_range_end = 190
+visibility_range_end_margin = 8.0
+
+[node name="Pier1_1Body" type="CollisionShape3D" parent="EastCrossing"]
+position = Vector3(81, -3.72595, 15.9)
+shape = SubResource("s8")
+
+[node name="Pier2_1" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(89, -7.6198, 15.9)
+scale = Vector3(0.58, 1.38796, 0.58)
+mesh = ExtResource("column_round")
+layers = 65537
+visibility_range_end = 190
+visibility_range_end_margin = 8.0
+
+[node name="Pier2_1Body" type="CollisionShape3D" parent="EastCrossing"]
+position = Vector3(89, -4.1499, 15.9)
+shape = SubResource("s9")
+
+[node name="Pier3_1" parent="EastCrossing" type="MeshInstance3D"]
+position = Vector3(95, -1.3602, 15.9)
+scale = Vector3(0.58, 0.13604, 0.58)
+mesh = ExtResource("column_round")
+layers = 65537
+visibility_range_end = 190
+visibility_range_end_margin = 8.0
+
+[node name="Pier3_1Body" type="CollisionShape3D" parent="EastCrossing"]
+position = Vector3(95, -1.0201, 15.9)
+shape = SubResource("s10")
+
+[node name="Threshold0_0" parent="EastCrossing" instance=ExtResource("approach_beacon")]
+position = Vector3(70, -0.49, 11.6)
+scale = Vector3(0.68, 0.68, 0.68)
+
+[node name="Threshold0_0Body" type="CollisionShape3D" parent="EastCrossing"]
+position = Vector3(70, 0.17, 11.6)
+shape = SubResource("s11")
+
+[node name="Threshold0_1" parent="EastCrossing" instance=ExtResource("approach_beacon")]
+position = Vector3(70, -0.49, 16.4)
+scale = Vector3(0.68, 0.68, 0.68)
+
+[node name="Threshold0_1Body" type="CollisionShape3D" parent="EastCrossing"]
+position = Vector3(70, 0.17, 16.4)
+shape = SubResource("s11")
+
+[node name="Threshold1_0" parent="EastCrossing" instance=ExtResource("approach_beacon")]
+position = Vector3(100, -0.49, 11.6)
+scale = Vector3(0.68, 0.68, 0.68)
+
+[node name="Threshold1_0Body" type="CollisionShape3D" parent="EastCrossing"]
+position = Vector3(100, 0.17, 11.6)
+shape = SubResource("s11")
+
+[node name="Threshold1_1" parent="EastCrossing" instance=ExtResource("approach_beacon")]
+position = Vector3(100, -0.49, 16.4)
+scale = Vector3(0.68, 0.68, 0.68)
+
+[node name="Threshold1_1Body" type="CollisionShape3D" parent="EastCrossing"]
+position = Vector3(100, 0.17, 16.4)
+shape = SubResource("s11")
+
+[node name="Airfield" type="StaticBody3D" parent="."]
+
+[node name="WindCone" parent="Airfield" instance=ExtResource("windsock")]
+position = Vector3(-108, -4.8087, 73)
+rotation = Vector3(0, -0.380506, 0)
+
+[node name="WindConeBody" type="CollisionShape3D" parent="Airfield"]
+position = Vector3(-108, -2.0837, 73)
+shape = SubResource("s12")
+
+[node name="Corner0" parent="Airfield" instance=ExtResource("approach_beacon")]
+position = Vector3(-149, -4.1433, 79)
+
+[node name="Corner0Body" type="CollisionShape3D" parent="Airfield"]
+position = Vector3(-149, -3.1783, 79)
+shape = SubResource("s13")
+
+[node name="Corner1" parent="Airfield" instance=ExtResource("approach_beacon")]
+position = Vector3(-149, -4.1122, 111)
+
+[node name="Corner1Body" type="CollisionShape3D" parent="Airfield"]
+position = Vector3(-149, -3.1472, 111)
+shape = SubResource("s13")
+
+[node name="Corner2" parent="Airfield" instance=ExtResource("approach_beacon")]
+position = Vector3(-103, -4.7386, 79)
+
+[node name="Corner2Body" type="CollisionShape3D" parent="Airfield"]
+position = Vector3(-103, -3.7736, 79)
+shape = SubResource("s13")
+
+[node name="Corner3" parent="Airfield" instance=ExtResource("approach_beacon")]
+position = Vector3(-103, -4.1501, 111)
+
+[node name="Corner3Body" type="CollisionShape3D" parent="Airfield"]
+position = Vector3(-103, -3.1851, 111)
+shape = SubResource("s13")
+
+[node name="NorthService" type="StaticBody3D" parent="."]
+
+[node name="Trail0" parent="NorthService" instance=ExtResource("approach_beacon")]
+position = Vector3(-7, -1.9567, -176)
+scale = Vector3(0.76, 0.76, 0.76)
+
+[node name="Trail0Body" type="CollisionShape3D" parent="NorthService"]
+position = Vector3(-7, -1.2067, -176)
+shape = SubResource("s14")
+
+[node name="Trail1" parent="NorthService" instance=ExtResource("approach_beacon")]
+position = Vector3(-6, -1.2888, -184)
+scale = Vector3(0.76, 0.76, 0.76)
+
+[node name="Trail1Body" type="CollisionShape3D" parent="NorthService"]
+position = Vector3(-6, -0.5388, -184)
+shape = SubResource("s14")
+
+[node name="Trail2" parent="NorthService" instance=ExtResource("approach_beacon")]
+position = Vector3(111, -2.1304, 3)
+scale = Vector3(0.76, 0.76, 0.76)
+
+[node name="Trail2Body" type="CollisionShape3D" parent="NorthService"]
+position = Vector3(111, -1.3804, 3)
+shape = SubResource("s14")
+
+[node name="Trail3" parent="NorthService" instance=ExtResource("approach_beacon")]
+position = Vector3(121, -3.3069, -20)
+scale = Vector3(0.76, 0.76, 0.76)
+
+[node name="Trail3Body" type="CollisionShape3D" parent="NorthService"]
+position = Vector3(121, -2.5569, -20)
+shape = SubResource("s14")
+
+[node name="Trail4" parent="NorthService" instance=ExtResource("approach_beacon")]
+position = Vector3(133, -1.8629, -46)
+scale = Vector3(0.76, 0.76, 0.76)
+
+[node name="Trail4Body" type="CollisionShape3D" parent="NorthService"]
+position = Vector3(133, -1.1129, -46)
+shape = SubResource("s14")
+
+[node name="Trail5" parent="NorthService" instance=ExtResource("approach_beacon")]
+position = Vector3(151, -2.9653, -72)
+scale = Vector3(0.76, 0.76, 0.76)
+
+[node name="Trail5Body" type="CollisionShape3D" parent="NorthService"]
+position = Vector3(151, -2.2153, -72)
+shape = SubResource("s14")
+
+[node name="Trail6" parent="NorthService" instance=ExtResource("approach_beacon")]
+position = Vector3(161, -1.6444, -89)
+scale = Vector3(0.76, 0.76, 0.76)
+
+[node name="Trail6Body" type="CollisionShape3D" parent="NorthService"]
+position = Vector3(161, -0.8944, -89)
+shape = SubResource("s14")
+
+[node name="WestDispatch" type="StaticBody3D" parent="."]
+
+[node name="Pallet0" parent="WestDispatch" instance=ExtResource("cargo_pallet")]
+position = Vector3(-43.36, -0.26497, -9.25)
+rotation = Vector3(0, 1.5708, 0)
+scale = Vector3(0.86667, 1, 1)
+
+[node name="Pallet0Body" type="CollisionShape3D" parent="WestDispatch"]
+position = Vector3(-43.36, -0.18997, -9.25)
+shape = SubResource("s15")
+
+[node name="Pallet1" parent="WestDispatch" instance=ExtResource("cargo_pallet")]
+position = Vector3(-44.43, -0.26528, -9.25)
+rotation = Vector3(0, 1.5708, 0)
+scale = Vector3(0.86667, 1, 1)
+
+[node name="Pallet1Body" type="CollisionShape3D" parent="WestDispatch"]
+position = Vector3(-44.43, -0.19028, -9.25)
+shape = SubResource("s15")
+
+[node name="Pallet2" parent="WestDispatch" instance=ExtResource("cargo_pallet")]
+position = Vector3(-43.36, -0.21428, -10.32)
+rotation = Vector3(0, 1.5708, 0)
+scale = Vector3(0.86667, 1, 1)
+
+[node name="Pallet2Body" type="CollisionShape3D" parent="WestDispatch"]
+position = Vector3(-43.36, -0.13928, -10.32)
+shape = SubResource("s15")
+
+[node name="Lead0" parent="WestDispatch" type="MeshInstance3D"]
+position = Vector3(-51, 0.4027, 9)
+rotation = Vector3(0, 2.81959, 0)
+scale = Vector3(0.8, 0.85, 0.82)
+mesh = ExtResource("prop_cable_1")
+layers = 65537
+visibility_range_end = 32
+visibility_range_end_margin = 8.0
+
+[node name="Lead1" parent="WestDispatch" type="MeshInstance3D"]
+position = Vector3(-40, -0.2735, -19)
+rotation = Vector3(0, 2.94459, 0)
+scale = Vector3(0.8, 0.85, 0.82)
+mesh = ExtResource("prop_cable_1")
+layers = 65537
+visibility_range_end = 32
+visibility_range_end_margin = 8.0
+
+[node name="Lead2" parent="WestDispatch" type="MeshInstance3D"]
+position = Vector3(-47.5, 0.15, -17)
+rotation = Vector3(0, 0.533593, 0)
+scale = Vector3(0.8, 0.85, 0.82)
+mesh = ExtResource("prop_cable_1")
+layers = 65537
+visibility_range_end = 32
+visibility_range_end_margin = 8.0
+
+[node name="Lead3" parent="WestDispatch" type="MeshInstance3D"]
+position = Vector3(-58, -0.453, 36)
+rotation = Vector3(0, 2.03459, 0)
+scale = Vector3(0.8, 0.85, 0.82)
+mesh = ExtResource("prop_cable_1")
+layers = 65537
+visibility_range_end = 32
+visibility_range_end_margin = 8.0
+
+[node name="Lead4" parent="WestDispatch" type="MeshInstance3D"]
+position = Vector3(-58, -1.597, 58)
+rotation = Vector3(0, 1.29259, 0)
+scale = Vector3(0.8, 0.85, 0.82)
+mesh = ExtResource("prop_cable_1")
+layers = 65537
+visibility_range_end = 32
+visibility_range_end_margin = 8.0
+
+[node name="Lead5" parent="WestDispatch" type="MeshInstance3D"]
+position = Vector3(-78, -5.1848, 84)
+rotation = Vector3(0, 1.40559, 0)
+scale = Vector3(0.8, 0.85, 0.82)
+mesh = ExtResource("prop_cable_1")
+layers = 65537
+visibility_range_end = 32
+visibility_range_end_margin = 8.0
+
+[node name="CableAnchors" type="StaticBody3D" parent="."]
+
+[node name="Foot0" parent="CableAnchors" type="MeshInstance3D"]
+position = Vector3(-54.065, 0.2182, 12)
+scale = Vector3(1.25, 1.1, 1.3)
+mesh = ExtResource("prop_clamp")
+layers = 65537
+visibility_range_end = 48
+visibility_range_end_margin = 8.0
+
+[node name="Foot1" parent="CableAnchors" type="MeshInstance3D"]
+position = Vector3(-54.065, 0.2942, 28)
+scale = Vector3(1.25, 1.1, 1.3)
+mesh = ExtResource("prop_clamp")
+layers = 65537
+visibility_range_end = 48
+visibility_range_end_margin = 8.0
+
+[node name="Foot2" parent="CableAnchors" type="MeshInstance3D"]
+position = Vector3(-54.065, -0.2099, -21)
+scale = Vector3(1.25, 1.1, 1.3)
+mesh = ExtResource("prop_clamp")
+layers = 65537
+visibility_range_end = 48
+visibility_range_end_margin = 8.0
+
+[node name="Foot3" parent="CableAnchors" type="MeshInstance3D"]
+position = Vector3(-54.065, -0.3035, -34)
+scale = Vector3(1.25, 1.1, 1.3)
+mesh = ExtResource("prop_clamp")
+layers = 65537
+visibility_range_end = 48
+visibility_range_end_margin = 8.0
+
+[node name="Foot4" parent="CableAnchors" type="MeshInstance3D"]
+position = Vector3(54.935, -0.0554, 10)
+scale = Vector3(1.25, 1.1, 1.3)
+mesh = ExtResource("prop_clamp")
+layers = 65537
+visibility_range_end = 48
+visibility_range_end_margin = 8.0
+
+[node name="Foot5" parent="CableAnchors" type="MeshInstance3D"]
+position = Vector3(54.935, 0.1707, 18)
+scale = Vector3(1.25, 1.1, 1.3)
+mesh = ExtResource("prop_clamp")
+layers = 65537
+visibility_range_end = 48
+visibility_range_end_margin = 8.0
+
+[node name="Moraine" type="StaticBody3D" parent="."]
+
+[node name="Boulder0" parent="Moraine" type="MeshInstance3D"]
+position = Vector3(-11, -1.6496, -187)
+scale = Vector3(1.1, 0.891, 1.1)
+mesh = ExtResource("rock_0")
+layers = 65537
+visibility_range_end = 210
+visibility_range_end_margin = 8.0
+
+[node name="Boulder0Body" type="CollisionShape3D" parent="Moraine"]
+position = Vector3(-11, -0.8906, -187)
+shape = SubResource("s16")
+
+[node name="Boulder1" parent="Moraine" type="MeshInstance3D"]
+position = Vector3(8, -1.9677, -184)
+rotation = Vector3(0, 1.7, 0)
+scale = Vector3(0.83, 0.6723, 0.83)
+mesh = ExtResource("rock_1")
+layers = 65537
+visibility_range_end = 210
+visibility_range_end_margin = 8.0
+
+[node name="Boulder1Body" type="CollisionShape3D" parent="Moraine"]
+position = Vector3(8, -1.395, -184)
+shape = SubResource("s17")
+
+[node name="Boulder2" parent="Moraine" type="MeshInstance3D"]
+position = Vector3(9, -2.125, -185)
+rotation = Vector3(0, 3.4, 0)
+scale = Vector3(1.26, 1.0206, 1.26)
+mesh = ExtResource("rock_2")
+layers = 65537
+visibility_range_end = 210
+visibility_range_end_margin = 8.0
+
+[node name="Boulder2Body" type="CollisionShape3D" parent="Moraine"]
+position = Vector3(9, -1.2556, -185)
+shape = SubResource("s18")
+
+[node name="Boulder3" parent="Moraine" type="MeshInstance3D"]
+position = Vector3(-8, -1.3394, -189)
+rotation = Vector3(0, 5.1, 0)
+scale = Vector3(0.63, 0.5103, 0.63)
+mesh = ExtResource("rock_3")
+layers = 65537
+visibility_range_end = 210
+visibility_range_end_margin = 8.0
+
+[node name="Boulder3Body" type="CollisionShape3D" parent="Moraine"]
+position = Vector3(-8, -0.9047, -189)
+shape = SubResource("s19")
+
+[node name="Boulder9" parent="Moraine" type="MeshInstance3D"]
+position = Vector3(104, -6.3069, -87)
+rotation = Vector3(0, 15.3, 0)
+scale = Vector3(2.1, 1.701, 2.1)
+mesh = ExtResource("rock_3")
+layers = 65537
+visibility_range_end = 210
+visibility_range_end_margin = 8.0
+
+[node name="Boulder9Body" type="CollisionShape3D" parent="Moraine"]
+position = Vector3(104, -4.8579, -87)
+shape = SubResource("s24")
+
+[node name="Boulder10" parent="Moraine" type="MeshInstance3D"]
+position = Vector3(106, -6.3726, -88)
+rotation = Vector3(0, 17, 0)
+scale = Vector3(1.4, 1.134, 1.4)
+mesh = ExtResource("rock_4")
+layers = 65537
+visibility_range_end = 210
+visibility_range_end_margin = 8.0
+
+[node name="Boulder10Body" type="CollisionShape3D" parent="Moraine"]
+position = Vector3(106, -5.4066, -88)
+shape = SubResource("s25")
+
+[node name="Boulder11" parent="Moraine" type="MeshInstance3D"]
+position = Vector3(-129, -2.8276, 181)
+rotation = Vector3(0, 18.7, 0)
+scale = Vector3(1.7, 1.377, 1.7)
+mesh = ExtResource("rock_5")
+layers = 65537
+visibility_range_end = 210
+visibility_range_end_margin = 8.0
+
+[node name="Boulder11Body" type="CollisionShape3D" parent="Moraine"]
+position = Vector3(-129, -1.6546, 181)
+shape = SubResource("s26")
+
+[node name="Boulder12" parent="Moraine" type="MeshInstance3D"]
+position = Vector3(-131, -2.169, 182)
+rotation = Vector3(0, 20.4, 0)
+scale = Vector3(1.1, 0.891, 1.1)
+mesh = ExtResource("rock_0")
+layers = 65537
+visibility_range_end = 210
+visibility_range_end_margin = 8.0
+
+[node name="Boulder12Body" type="CollisionShape3D" parent="Moraine"]
+position = Vector3(-131, -1.41, 182)
+shape = SubResource("s16")
+
+[node name="Boulder13" parent="Moraine" type="MeshInstance3D"]
+position = Vector3(158, -3.4061, -112)
+rotation = Vector3(0, 22.1, 0)
+scale = Vector3(2.2, 1.782, 2.2)
+mesh = ExtResource("rock_1")
+layers = 65537
+visibility_range_end = 210
+visibility_range_end_margin = 8.0
+
+[node name="Boulder13Body" type="CollisionShape3D" parent="Moraine"]
+position = Vector3(158, -1.8881, -112)
+shape = SubResource("s27")
+
+[node name="Boulder14" parent="Moraine" type="MeshInstance3D"]
+position = Vector3(157, -3.3412, -115)
+rotation = Vector3(0, 23.8, 0)
+scale = Vector3(1.4, 1.134, 1.4)
+mesh = ExtResource("rock_2")
+layers = 65537
+visibility_range_end = 210
+visibility_range_end_margin = 8.0
+
+[node name="Boulder14Body" type="CollisionShape3D" parent="Moraine"]
+position = Vector3(157, -2.3752, -115)
+shape = SubResource("s25")
+
+[node name="Boulder15" parent="Moraine" type="MeshInstance3D"]
+position = Vector3(-271, -1.0841, 226)
+rotation = Vector3(0, 25.5, 0)
+scale = Vector3(2, 1.62, 2)
+mesh = ExtResource("rock_3")
+layers = 65537
+visibility_range_end = 210
+visibility_range_end_margin = 8.0
+
+[node name="Boulder15Body" type="CollisionShape3D" parent="Moraine"]
+position = Vector3(-271, 0.2959, 226)
+shape = SubResource("s28")
+
+[node name="Boulder16" parent="Moraine" type="MeshInstance3D"]
+position = Vector3(-269, -0.5575, 227)
+rotation = Vector3(0, 27.2, 0)
+scale = Vector3(1.25, 1.0125, 1.25)
+mesh = ExtResource("rock_4")
+layers = 65537
+visibility_range_end = 210
+visibility_range_end_margin = 8.0
+
+[node name="Boulder16Body" type="CollisionShape3D" parent="Moraine"]
+position = Vector3(-269, 0.305, 227)
+shape = SubResource("s29")

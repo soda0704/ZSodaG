@@ -70,7 +70,7 @@ void fragment() {
  float cross_section=exp(-profile*profile);
  float envelope=smoothstep(-1.0,-0.18,q.x)*(1.0-smoothstep(0.35,1.0,q.x));
  float shape=cross_section*envelope;
- float near_fade=smoothstep(0.12,0.48,camera_distance);
+ float near_fade=smoothstep(0.18,0.78,camera_distance);
  float far_fade=1.0-smoothstep(9.0,20.0,camera_distance);
  float brightness=mix(0.62,0.94,flake_seed)*(1.0-0.43*(1.0-smoothstep(0.3,2.4,camera_distance)));
  vec3 snow=mix(flake_color,haze_color,smoothstep(3.0,17.0,camera_distance));
@@ -81,6 +81,7 @@ void fragment() {
 }
 void light() {
  if (!LIGHT_IS_DIRECTIONAL) {
-  DIFFUSE_LIGHT+=LIGHT_COLOR*ATTENUATION*0.14;
+  vec3 incident = LIGHT_COLOR * ATTENUATION;
+  DIFFUSE_LIGHT += 0.12 * incident / (1.0 + 0.18 * incident);
  }
 }

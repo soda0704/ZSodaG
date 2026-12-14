@@ -1,0 +1,46 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/environment/west_approach/flood_lights/flood_lights.glb" id="fixture"]
+
+[sub_resource type="CylinderShape3D" id="tripod"]
+height = 2.16
+radius = 0.39
+
+[node name="Floodlight" type="StaticBody3D"]
+
+[node name="Fixture" parent="." instance=ExtResource("fixture")]
+scale = Vector3(1.25, 1.25, 1.25)
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+position = Vector3(0, 1.08, 0)
+shape = SubResource("tripod")
+
+[node name="Left" type="SpotLight3D" parent="." groups=["blizzard_approach_lights"]]
+light_color = Color(1, 0.884, 0.737, 1)
+light_energy = 16.0
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.12
+spot_range = 21.0
+spot_attenuation = 1.2
+spot_angle = 33.0
+spot_angle_attenuation = 0.72
+distance_fade_enabled = true
+distance_fade_begin = 64.0
+distance_fade_length = 22.0
+metadata/blizzard_radius = 0.32
+metadata/blizzard_gain = 0.055
+
+[node name="Right" type="SpotLight3D" parent="." groups=["blizzard_approach_lights"]]
+light_color = Color(1, 0.884, 0.737, 1)
+light_energy = 16.0
+light_indirect_energy = 0.0
+light_volumetric_fog_energy = 0.12
+spot_range = 21.0
+spot_attenuation = 1.2
+spot_angle = 33.0
+spot_angle_attenuation = 0.72
+distance_fade_enabled = true
+distance_fade_begin = 64.0
+distance_fade_length = 22.0
+metadata/blizzard_radius = 0.32
+metadata/blizzard_gain = 0.055

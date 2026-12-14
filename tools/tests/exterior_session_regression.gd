@@ -71,7 +71,7 @@ func run() -> void:
 				var contribution:=float(changed)/sampled
 				print("EXTERIOR RENDER CHANGED PIXELS ",contribution)
 				check(contribution>.10,"exterior visibly contributes to the rendered building rather than merely existing in the tree")
-		check(level.get_node("SnowExterior/Terrain3D").data.get_region_locations().size()==48,"arrival %d loads all authored terrain regions"%attempt)
+		check(level.get_node("SnowExterior/Terrain3D").data.get_region_locations().size()==20,"arrival %d loads all authored terrain regions"%attempt)
 		if attempt==0:
 			menu.return_to_main_menu("",false)
 			await scene_changed

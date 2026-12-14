@@ -64,7 +64,7 @@ func run():
 			# The entry lip was reseated a few millimetres after this historical backup.
 			var tolerance := 0.01 if p == Vector2(-40, 3) else 0.0001
 			preserved=preserved and absf(before-current_height)<tolerance
-		check(control_ok,"all 48 control maps and terrain holes are unchanged")
+		check(control_ok,"all 20 control maps and terrain holes are unchanged")
 		check(preserved,"entry, arrival, flat tower foundation and cave interface preserve their heights")
 	else:print("SKIP before/after maps: local authoring backup absent")
 	var routes:Array=JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/environment/polar_location/composition.json")).routes

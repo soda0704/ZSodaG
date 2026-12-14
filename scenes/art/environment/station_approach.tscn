@@ -1,0 +1,202 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/art/environment/station_perimeter.tscn" id="perimeter"]
+[ext_resource type="PackedScene" path="res://assets/models/environment/west_approach/approach_beacon.glb" id="beacon"]
+[ext_resource type="PackedScene" path="res://assets/models/environment/west_approach/entry_post.glb" id="post"]
+[ext_resource type="PackedScene" path="res://scenes/art/environment/approach_floodlight.tscn" id="lamp"]
+[ext_resource type="PackedScene" path="res://scenes/art/base/west/elevator_backup_solar_panel.tscn" id="panel"]
+[ext_resource type="Script" path="res://scripts/effects/approach_lighting.gd" id="lighting"]
+
+[sub_resource type="CylinderShape3D" id="beacon"]
+height = 1.86
+radius = 0.16
+
+[sub_resource type="BoxShape3D" id="post"]
+size = Vector3(0.39, 3.14, 0.39)
+
+[node name="StationApproach" type="Node3D"]
+script = ExtResource("lighting")
+
+[node name="Beacon1" type="StaticBody3D" parent="."]
+position = Vector3(-181, -4.15147, 87)
+
+[node name="Support" parent="Beacon1" instance=ExtResource("beacon")]
+
+[node name="Collision" type="CollisionShape3D" parent="Beacon1"]
+position = Vector3(0, 0.93, 0)
+shape = SubResource("beacon")
+
+[node name="Beacon2" type="StaticBody3D" parent="."]
+position = Vector3(-181, -2.71080, 103)
+
+[node name="Support" parent="Beacon2" instance=ExtResource("beacon")]
+
+[node name="Collision" type="CollisionShape3D" parent="Beacon2"]
+position = Vector3(0, 0.93, 0)
+shape = SubResource("beacon")
+
+[node name="Beacon3" type="StaticBody3D" parent="."]
+position = Vector3(-171, -3.97522, 87)
+
+[node name="Support" parent="Beacon3" instance=ExtResource("beacon")]
+
+[node name="Collision" type="CollisionShape3D" parent="Beacon3"]
+position = Vector3(0, 0.93, 0)
+shape = SubResource("beacon")
+
+[node name="Beacon4" type="StaticBody3D" parent="."]
+position = Vector3(-171, -3.61514, 103)
+
+[node name="Support" parent="Beacon4" instance=ExtResource("beacon")]
+
+[node name="Collision" type="CollisionShape3D" parent="Beacon4"]
+position = Vector3(0, 0.93, 0)
+shape = SubResource("beacon")
+
+[node name="Beacon5" type="StaticBody3D" parent="."]
+position = Vector3(-161, -4.11722, 87)
+
+[node name="Support" parent="Beacon5" instance=ExtResource("beacon")]
+
+[node name="Collision" type="CollisionShape3D" parent="Beacon5"]
+position = Vector3(0, 0.93, 0)
+shape = SubResource("beacon")
+
+[node name="Beacon6" type="StaticBody3D" parent="."]
+position = Vector3(-161, -3.97985, 103)
+
+[node name="Support" parent="Beacon6" instance=ExtResource("beacon")]
+
+[node name="Collision" type="CollisionShape3D" parent="Beacon6"]
+position = Vector3(0, 0.93, 0)
+shape = SubResource("beacon")
+
+[node name="Beacon7" type="StaticBody3D" parent="."]
+position = Vector3(-151, -4.05689, 87)
+
+[node name="Support" parent="Beacon7" instance=ExtResource("beacon")]
+
+[node name="Collision" type="CollisionShape3D" parent="Beacon7"]
+position = Vector3(0, 0.93, 0)
+shape = SubResource("beacon")
+
+[node name="Beacon8" type="StaticBody3D" parent="."]
+position = Vector3(-151, -3.98414, 103)
+
+[node name="Support" parent="Beacon8" instance=ExtResource("beacon")]
+
+[node name="Collision" type="CollisionShape3D" parent="Beacon8"]
+position = Vector3(0, 0.93, 0)
+shape = SubResource("beacon")
+
+[node name="Mast9" parent="." instance=ExtResource("lamp")]
+position = Vector3(-58, -0.42804, 36)
+rotation = Vector3(0, -1.1071487, 0)
+metadata/target = Vector2(-66, 40)
+
+[node name="Mast10" parent="." instance=ExtResource("lamp")]
+position = Vector3(-58, -1.57212, 58)
+rotation = Vector3(0, -1.8490960, 0)
+metadata/target = Vector2(-65, 56)
+
+[node name="Mast11" parent="." instance=ExtResource("lamp")]
+position = Vector3(-78, -5.15977, 84)
+rotation = Vector3(0, -1.7359450, 0)
+metadata/target = Vector2(-84, 83)
+
+[node name="Mast12" parent="." instance=ExtResource("lamp")]
+position = Vector3(-51, 0.42767, 9)
+rotation = Vector3(0, -0.3217506, 0)
+metadata/target = Vector2(-55, 21)
+
+[node name="Post13" type="StaticBody3D" parent="."]
+position = Vector3(-54, 0.20323, 12)
+
+[node name="Support" parent="Post13" instance=ExtResource("post")]
+
+[node name="Collision" type="CollisionShape3D" parent="Post13"]
+position = Vector3(0, 1.57, 0)
+shape = SubResource("post")
+
+[node name="Post14" type="StaticBody3D" parent="."]
+position = Vector3(-54, 0.27918, 28)
+
+[node name="Support" parent="Post14" instance=ExtResource("post")]
+
+[node name="Collision" type="CollisionShape3D" parent="Post14"]
+position = Vector3(0, 1.57, 0)
+shape = SubResource("post")
+
+[node name="SolarYard" type="Node3D" parent="."]
+
+[node name="Panel1_1" parent="SolarYard" instance=ExtResource("panel")]
+position = Vector3(22.8, -0.25000, 24)
+
+[node name="Panel1_2" parent="SolarYard" instance=ExtResource("panel")]
+position = Vector3(24.4, -0.25000, 24)
+
+[node name="Panel1_3" parent="SolarYard" instance=ExtResource("panel")]
+position = Vector3(26.0, -0.25000, 24)
+
+[node name="Panel1_4" parent="SolarYard" instance=ExtResource("panel")]
+position = Vector3(27.6, -0.25000, 24)
+
+[node name="Panel1_5" parent="SolarYard" instance=ExtResource("panel")]
+position = Vector3(29.2, -0.25000, 24)
+
+[node name="Panel2_1" parent="SolarYard" instance=ExtResource("panel")]
+position = Vector3(33.8, -0.25000, 25)
+
+[node name="Panel2_2" parent="SolarYard" instance=ExtResource("panel")]
+position = Vector3(35.4, -0.25000, 25)
+
+[node name="Panel2_3" parent="SolarYard" instance=ExtResource("panel")]
+position = Vector3(37.0, -0.25000, 25)
+
+[node name="Panel2_4" parent="SolarYard" instance=ExtResource("panel")]
+position = Vector3(38.6, -0.25000, 25)
+
+[node name="Panel2_5" parent="SolarYard" instance=ExtResource("panel")]
+position = Vector3(40.2, -0.24872, 25)
+
+[node name="Panel3_1" parent="SolarYard" instance=ExtResource("panel")]
+position = Vector3(20.8, -0.24555, 32)
+
+[node name="Panel3_2" parent="SolarYard" instance=ExtResource("panel")]
+position = Vector3(22.4, -0.24550, 32)
+
+[node name="Panel3_3" parent="SolarYard" instance=ExtResource("panel")]
+position = Vector3(24.0, -0.24544, 32)
+
+[node name="Panel3_4" parent="SolarYard" instance=ExtResource("panel")]
+position = Vector3(25.6, -0.24535, 32)
+
+[node name="Panel3_5" parent="SolarYard" instance=ExtResource("panel")]
+position = Vector3(27.2, -0.24521, 32)
+
+[node name="Panel4_1" parent="SolarYard" instance=ExtResource("panel")]
+position = Vector3(31.8, -0.22783, 33)
+
+[node name="Panel4_2" parent="SolarYard" instance=ExtResource("panel")]
+position = Vector3(33.4, -0.22576, 33)
+
+[node name="Panel4_3" parent="SolarYard" instance=ExtResource("panel")]
+position = Vector3(35.0, -0.22327, 33)
+
+[node name="Panel4_4" parent="SolarYard" instance=ExtResource("panel")]
+position = Vector3(36.6, -0.22041, 33)
+
+[node name="Panel4_5" parent="SolarYard" instance=ExtResource("panel")]
+position = Vector3(38.2, -0.21737, 33)
+
+[node name="GarageLight" parent="." instance=ExtResource("lamp")]
+position = Vector3(-40, -0.24854, -19)
+rotation = Vector3(0, -0.1973956, 0)
+metadata/target = Vector2(-43, -4)
+
+[node name="NorthLight" parent="." instance=ExtResource("lamp")]
+position = Vector3(-47.5, 0.1893, -17)
+rotation = Vector3(0, -2.6078845, 0)
+metadata/target = Vector2(-54, -28)
+
+[node name="Perimeter" parent="." instance=ExtResource("perimeter")]

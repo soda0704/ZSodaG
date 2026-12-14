@@ -23,7 +23,7 @@ func run():
 	check(sky_panorama!=null and sky_panorama.resource_path.ends_with(".exr"), "authored HDR panorama assigned")
 	var terrain = world.get_node("Terrain3D")
 	check(terrain.data.get_height(Vector3(250,0,0))-terrain.data.get_height(Vector3(350,0,0)) > 90.0, "east cliff has a substantial drop")
-	check(absf(terrain.data.get_height(Vector3(-125,0,95))-8.0)<0.1, "arrival platform terrain preserved")
+	check(absf(terrain.data.get_height(Vector3(-125,0,95))+4.0)<0.1, "arrival platform terrain preserved")
 	for endpoint in [Vector3(-550,250,0),Vector3(1600,250,0),Vector3(0,250,-800),Vector3(0,250,800)]:
 		var hit := world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(0,250,0),endpoint,1))
 		check(not hit.is_empty() and hit.collider == world.get_node("WorldSafetyBoundary"), "invisible safety boundary: %s" % endpoint)

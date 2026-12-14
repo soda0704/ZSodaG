@@ -122,7 +122,7 @@ func run() -> void:
 		"compacted snow covers the garage approach and reaches the garage threshold")
 	var weather = exterior.get_node("Blizzard")
 	weather.enabled = false
-	check(terrain.data.get_region_locations().size() == 48, "all 48 terrain regions retained")
+	check(terrain.data.get_region_locations().size() == 20, "all 20 terrain regions retained")
 	for name in ["Landscape", "BoundaryDressing", "SouthPassForest", "WestPassForest"]:
 		check(not exterior.has_node(name), "removed decoration and its collision subtree: " + name)
 	check(exterior.get_node("CliffValley").find_children("Forest*", "MultiMeshInstance3D", true, false).is_empty(), "distant billboard forest removed")

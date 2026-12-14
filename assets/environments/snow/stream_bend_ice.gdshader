@@ -22,11 +22,11 @@ void fragment(){
  float rough=texture(ice_roughness,p.zy).r*weights.x+texture(ice_roughness,p.xz).r*weights.y+texture(ice_roughness,p.xy).r*weights.z;
  float value=dot(ice,vec3(.2126,.7152,.0722));
  // Internal cracks modulate pale glacial ice, rather than becoming black painted veins.
- vec3 blue=mix(vec3(.38,.50,.53),vec3(.65,.74,.76),sqrt(clamp(value,0.0,1.0)))*.92;
+ vec3 blue=mix(vec3(.048,.167,.214),vec3(.69,.85,.90),sqrt(clamp(value,0.0,1.0)))*.92;
  if(rock_mode){blue=ice*vec3(.72,.76,.78);}
- float coat=clamp(COLOR.r*smoothstep(.25,.82,n.y),0.0,1.0);
+ float coat=clamp(COLOR.r*smoothstep(.32,.89,n.y+.24*(packed.r-.5)),0.0,1.0);
  ALBEDO=mix(blue,powder,coat);
- ROUGHNESS=mix(clamp(rough*.72+.08,rock_mode ? .65 : .12,.85),packed.a,coat);
+ ROUGHNESS=mix(clamp(rough*.57+.12,rock_mode ? .65 : .12,.85),packed.a,coat);
  SPECULAR=mix(.34,.22,coat);
  // Triplanar detail on steep fractures; no stretched horizontal UVs.
  vec3 tx=texture(ice_normal,p.zy).rgb*2.0-1.0;

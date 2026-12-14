@@ -1,5 +1,7 @@
 [gd_scene format=3 uid="uid://it38xnxigcbi"]
 
+[ext_resource type="PackedScene" path="res://scenes/art/environment/surface_works.tscn" id="works"]
+[ext_resource type="PackedScene" path="res://scenes/art/environment/station_approach.tscn" id="station_approach"]
 [ext_resource type="PackedScene" path="res://scenes/art/environment/polar_location_details.tscn" id="polar_location_details"]
 
 [ext_resource type="PackedScene" path="res://scenes/levels/polar_ice_lowland.tscn" id="polar_lowland"]
@@ -202,25 +204,25 @@ adjustment_contrast = 1.0
 adjustment_saturation = 0.86
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_vq06m"]
-size = Vector3(8, 950, 1500)
+size = Vector3(8, 950, 768)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_435o1"]
-size = Vector3(8, 950, 1500)
+size = Vector3(8, 950, 768)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_wcbtc"]
-size = Vector3(2020, 950, 8)
+size = Vector3(1000, 950, 8)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_a0gxo"]
-size = Vector3(2020, 950, 8)
+size = Vector3(1000, 950, 8)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_xjea0"]
-size = Vector3(2020, 8, 1500)
+size = Vector3(1000, 8, 768)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_wahvm"]
-size = Vector3(2020, 8, 1500)
+size = Vector3(1000, 8, 768)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_d382h"]
-size = Vector3(1190, 200, 1480)
+size = Vector3(280, 200, 768)
 
 
 [node name="SnowExterior" type="Node3D" unique_id=2140896342]
@@ -255,27 +257,27 @@ ski_scene = ExtResource("17_idnty")
 [node name="WorldSafetyBoundary" type="StaticBody3D" parent="." unique_id=1142081508]
 
 [node name="West" type="CollisionShape3D" parent="WorldSafetyBoundary" unique_id=756072718]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -500, 220, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -386, 220, 0)
 shape = SubResource("BoxShape3D_vq06m")
 
 [node name="East" type="CollisionShape3D" parent="WorldSafetyBoundary" unique_id=1971651322]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1520, 220, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 614, 220, 0)
 shape = SubResource("BoxShape3D_435o1")
 
 [node name="North" type="CollisionShape3D" parent="WorldSafetyBoundary" unique_id=1578547974]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 510, 220, -750)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 114, 220, -384)
 shape = SubResource("BoxShape3D_wcbtc")
 
 [node name="South" type="CollisionShape3D" parent="WorldSafetyBoundary" unique_id=481051967]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 510, 220, 750)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 114, 220, 384)
 shape = SubResource("BoxShape3D_a0gxo")
 
 [node name="DepthBarrier" type="CollisionShape3D" parent="WorldSafetyBoundary" unique_id=247422940]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 510, -225, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 114, -225, 0)
 shape = SubResource("BoxShape3D_xjea0")
 
 [node name="CeilingBarrier" type="CollisionShape3D" parent="WorldSafetyBoundary" unique_id=1117075444]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 510, 700, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 114, 700, 0)
 shape = SubResource("BoxShape3D_wahvm")
 
 [node name="CliffValley" type="Node3D" parent="." unique_id=1130337646 instance=ExtResource("21_dosv5")]
@@ -287,7 +289,7 @@ monitoring = false
 monitorable = false
 
 [node name="LowerValleyOutdoorBounds" type="CollisionShape3D" parent="LowerValleyOutdoorRegion" unique_id=1121101879]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 935, -160, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 480, -160, 0)
 shape = SubResource("BoxShape3D_d382h")
 
 [node name="RadioTower" parent="." instance=ExtResource("radio_tower")]
@@ -296,3 +298,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.631172, -180)
 [node name="PolarIceLowland" parent="." instance=ExtResource("polar_lowland")]
 
 [node name="PolarLocationDetails" parent="." instance=ExtResource("polar_location_details")]
+
+[node name="StationApproach" parent="." instance=ExtResource("station_approach")]
+
+[node name="SurfaceWorks" parent="." instance=ExtResource("works")]

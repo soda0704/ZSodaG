@@ -93,6 +93,24 @@ func check_approach_lamp(base: Node3D, weather: Node3D) -> void:
 	await settle(0.25)
 	check(fog_lamp_visible(weather, lamp), "the light returns after clearing the sightline")
 
+func check_tripod_scatter(base: Node3D, weather: Node3D) -> void:
+	var tripod := base.get_node("SnowExterior/StationApproach/Mast12") as StaticBody3D
+	var left := tripod.get_node("Left") as SpotLight3D
+	var right := tripod.get_node("Right") as SpotLight3D
+	var center := (left.global_position + right.global_position) * 0.5
+	var forward := -left.global_basis.z
+	var initial := left.light_energy
+	for distance in [9.0, 4.0, 1.4]:
+		weather._update_fog_lights(center + forward * distance, 0.016, true)
+		check(fog_lamp_visible(weather, left) and fog_lamp_visible(weather, right),
+			"both lamps remain visible at %s m" % distance)
+	weather._update_fog_lights(center - forward * 2.5, 0.016, true)
+	check(not fog_lamp_visible(weather, left) and not fog_lamp_visible(weather, right),
+		"no frontal scatter behind the housings")
+	check(left.light_energy == initial and initial > 0.0, "camera movement preserves real light output")
+	weather._update_fog_lights(actor.camera.global_position, 0.016, true)
+
+
 func get_tree_lamp() -> SpotLight3D:
 	for lamp: Node3D in get_nodes_in_group("blizzard_approach_lights"):
 		if lamp.name == &"WestYardLight": return lamp as SpotLight3D
@@ -215,7 +233,11 @@ func run() -> void:
 	weather.gust_period=18;weather._elapsed=0;lighting._process(.01)
 	var calm:float=weather.visibility_distance()
 	var calm_sun := sun.light_energy
+	var phase_before: float = weather.fog_material.get_shader_parameter("drift_phase")
 	weather._elapsed=6.8;lighting._process(.01)
+	var phase_after: float = weather.fog_material.get_shader_parameter("drift_phase")
+	check(phase_after > phase_before and phase_after - phase_before < 0.013,
+		"a gust changes drift speed without jumping the snow field")
 	check(is_equal_approx(calm, weather.calm_visibility) and calm - weather.visibility_distance() > 7.0,"a strong gust reduces visibility by more than seven meters")
 	check(sun.light_energy < calm_sun * 0.70,"strong gusts reduce hard direct sunlight")
 	near.queue_free();far.queue_free();transparent_far.queue_free()
@@ -228,6 +250,7 @@ func run() -> void:
 	print("APPROACH FOG mode=",actor.camera.environment.fog_mode," density=",actor.camera.environment.fog_density," end=",actor.camera.environment.fog_depth_end," sky=",actor.camera.environment.fog_sky_affect," indoor=",lighting._indoor_mix)
 	var advanced_image:=await capture("base-approach-storm")
 	await check_approach_lamp(base, weather)
+	check_tripod_scatter(base, weather)
 	weather.set_fog_quality(0);await settle()
 	var basic_image:=await capture("base-approach-basic")
 	var far_terrain:=Rect2i(180,200,90,70)
