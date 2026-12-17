@@ -139,7 +139,7 @@ def build(target, root, godot, session):
         raise RuntimeError("Python 3.11+ is required for playtest packaging.")
     version = native_template(godot, target)
     cancel = session / "cancel.flag"
-    with tempfile.TemporaryDirectory(prefix="package-source-", dir=session) as staging:
+    with tempfile.TemporaryDirectory(prefix="nl-") as staging:
         build_from_snapshot(target, root, godot, session, version, cancel, Path(staging))
 
 
@@ -165,7 +165,16 @@ def build_from_snapshot(target, root, godot, session, version, cancel, work):
         if not any(p.name.endswith("-Setup.exe") for p in reports) or not any(p.name.endswith("-Portable.zip") for p in reports):
             raise RuntimeError("Windows installer or portable package missing")
     else:
-        run([godot, "--headless", "--editor", "--path", work, "--import"], work, cancel, "Importing resources")
+        override = work / "override.cfg"
+        original = override.read_bytes() if override.exists() else None
+        try:
+            override.write_bytes((original or b"") + b"\n[editor]\nimport/use_multiple_threads=false\n")
+            run([godot, "--headless", "--editor", "--path", work, "--import"], work, cancel, "Importing resources")
+        finally:
+            if original is None:
+                override.unlink(missing_ok=True)
+            else:
+                override.write_bytes(original)
         for stage in STAGES:
             run([godot, "--headless", "--path", work, "--script", f"res://tools/{stage}.gd"], work, cancel, stage)
         export = payload / ("NorthernLab.x86_64" if target == "linux" else "NorthernLab.zip")

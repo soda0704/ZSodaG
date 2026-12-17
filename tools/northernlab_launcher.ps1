@@ -764,6 +764,103 @@ function Write-BuildSessionState {
     else { [IO.File]::Move($pending, $path) }
 }
 
+function Test-LauncherPython {
+    param([string]$Executable, [string[]]$Prefix = @(), [string]$ExactVersion = '')
+    $process = [Diagnostics.Process]::new()
+    try {
+        $process.StartInfo.FileName = $Executable
+        $process.StartInfo.Arguments = ($Prefix + '--version') -join ' '
+        $process.StartInfo.UseShellExecute = $false
+        $process.StartInfo.CreateNoWindow = $true
+        $process.StartInfo.RedirectStandardOutput = $true
+        $process.StartInfo.RedirectStandardError = $true
+        if (-not $process.Start()) { return $false }
+        $stdout = $process.StandardOutput.ReadToEndAsync()
+        $stderr = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit(5000)) { $process.Kill(); return $false }
+        $line = ($stdout.GetAwaiter().GetResult() + $stderr.GetAwaiter().GetResult()).Trim()
+        if ($process.ExitCode -ne 0 -or $line -notmatch '^Python (3)\.(\d+)\.(\d+)$') { return $false }
+        if ($ExactVersion) { return $line -eq ('Python ' + $ExactVersion) }
+        return [int]$Matches[2] -ge 11
+    }
+    catch { return $false }
+    finally { $process.Dispose() }
+}
+
+function Expand-LauncherPythonArchive {
+    param([string]$Archive, [string]$Destination, [string]$ExpectedSha)
+    if ((Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash -ne $ExpectedSha) {
+        throw 'Portable Python archive SHA-256 verification failed.'
+    }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::OpenRead($Archive)
+    try {
+        $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        if ($zip.Entries.Count -lt 4 -or $zip.Entries.Count -gt 100) { throw 'Unexpected Python ZIP layout.' }
+        foreach ($entry in $zip.Entries) {
+            if ($entry.FullName -notmatch '^[A-Za-z0-9_][A-Za-z0-9_.-]*$' -or
+                $entry.FullName.EndsWith('.') -or -not $names.Add($entry.FullName)) {
+                throw 'Unsafe or duplicate file path in portable Python ZIP.'
+            }
+        }
+        foreach ($required in @('python.exe','python313.dll','python313.zip','python313._pth')) {
+            if (-not $names.Contains($required)) { throw "Portable Python ZIP is missing $required." }
+        }
+        foreach ($entry in $zip.Entries) {
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $Destination $entry.FullName), $false)
+        }
+    }
+    finally { $zip.Dispose() }
+}
+
+function Resolve-LauncherPackagePython {
+    param([string]$Session)
+    foreach ($candidate in @('python.exe','py.exe')) {
+        $prefix = if ($candidate -eq 'py.exe') { @('-3') } else { @() }
+        foreach ($app in @(Get-Command $candidate -CommandType Application -All -ErrorAction SilentlyContinue)) {
+            if ($app.Source -like '*\WindowsApps\*') { continue }
+            if (Test-LauncherPython $app.Source $prefix) { return @{ Path = $app.Source; Prefix = @($prefix) } }
+        }
+    }
+    $version = '3.13.17'
+    $expected = '9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38'
+    $url = 'https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip'
+    $cache = Join-Path $PSScriptRoot '.local'
+    $directory = Join-Path $cache ('python-' + $version + '-amd64')
+    $exe = Join-Path $directory 'python.exe'
+    if ((Test-Path -LiteralPath $exe -PathType Leaf) -and (Test-LauncherPython $exe @() $version)) {
+        return @{ Path = $exe; Prefix = @() }
+    }
+    if (Test-Path -LiteralPath $directory) { throw "The local Python cache is damaged. Move it out of $cache and retry." }
+    Write-BuildSessionState $Session 'running' "Downloading official portable Python $version (first build only)..."
+    New-Item -ItemType Directory -Path $cache -Force | Out-Null
+    $staging = Join-Path $cache ('python-stage-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $staging | Out-Null
+    try {
+        $zip = Join-Path $staging 'python-download.zip'
+        $content = Join-Path $staging 'runtime'
+        New-Item -ItemType Directory -Path $content | Out-Null
+        $ProgressPreference = 'SilentlyContinue'
+        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip -TimeoutSec 60 -MaximumRedirection 0
+        if (Test-Path -LiteralPath (Join-Path $Session 'cancel.flag')) { throw 'Build cancelled by the launcher.' }
+        Expand-LauncherPythonArchive -Archive $zip -Destination $content -ExpectedSha $expected
+        if (-not (Test-LauncherPython (Join-Path $content 'python.exe') @() $version)) {
+            throw "Verified archive did not start as Python $version."
+        }
+        try { [IO.Directory]::Move($content, $directory) }
+        catch {
+            if (-not (Test-LauncherPython $exe @() $version)) { throw }
+        }
+        return @{ Path = $exe; Prefix = @() }
+    }
+    finally {
+        if ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($staging)) -eq [IO.Path]::GetFullPath($cache) -and
+            [IO.Path]::GetFileName($staging) -match '^python-stage-[a-f0-9]{32}$') {
+            Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
 function Invoke-PlaytestPackage {
     param([string]$Target, [string]$Session)
     if ($Target -notin @('windows', 'linux', 'macos')) { throw "Unknown package target: $Target" }
@@ -776,17 +873,11 @@ function Invoke-PlaytestPackage {
         Initialize-LocalGodot
         $packageGodot = $localGodot
     }
-    $python = Get-Command python.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    $prefix = @()
-    if (-not $python -or $python.Source -like '*\WindowsApps\*') {
-        $python = Get-Command py.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-        $prefix = @('-3')
-    }
-    if (-not $python) { throw 'Install Python 3.11+ (with the py launcher) to build Playtest packages.' }
+    $python = Resolve-LauncherPackagePython -Session $Session
     $scriptPath = Join-Path $PSScriptRoot 'launcher_package.py'
     $quoted = @($scriptPath, '--target', $Target, '--root', $projectRoot, '--godot', $packageGodot, '--session', $Session) | ForEach-Object { '"' + $_ + '"' }
     Write-BuildSessionState $Session 'running' "Building $Target Playtest package..."
-    Invoke-GodotBuildStep -Name ('package-' + $Target) -TimeoutSeconds 7200 -Executable $python.Source -Arguments ($prefix + $quoted) -PlainArguments
+    Invoke-GodotBuildStep -Name ('package-' + $Target) -TimeoutSeconds 7200 -Executable $python.Path -Arguments (@($python.Prefix) + $quoted) -PlainArguments
     if (Test-Path -LiteralPath (Join-Path $Session 'cancel.flag')) { throw [System.OperationCanceledException]::new('Build cancelled by the launcher.') }
     $packageFolder = Join-Path $projectRoot ('build/playtest-packages/' + $Target + '/' + (Split-Path -Leaf $Session))
     if (-not (Test-Path -LiteralPath $packageFolder -PathType Container)) { throw 'Validated package folder was not published.' }
