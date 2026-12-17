@@ -69,10 +69,12 @@ func run() -> void:
 	check(main.get_node("SmokeBackground").visible and main.get_node("SmokeBackground").material is ShaderMaterial, "exported menu background uses the fog shader")
 	check(main.single_player_button.is_visible_in_tree() and main.single_player_button.get_global_rect().has_area(), "exported New Game button is visible and laid out")
 	var home = main.shell.content.get_child(0)
-	var brand = home.get_node("Brand")
-	check(brand.get_theme_font("font").get_font_name() == "Arial Black", "exported brand preserves the original Arial Black face")
+	var brand := home.get_node("Brand") as Label
+	var artwork := brand.get_node_or_null("Artwork") as TextureRect
+	check(artwork != null and artwork.is_visible_in_tree() and artwork.texture != null and artwork.texture.resource_path == "res://assets/ui/branding/northernlab-wordmark.png" and artwork.texture.get_size() == Vector2(1720, 460) and not main.theme.get_font_list(&"MenuBrand").has("font"), "exported brand uses the fixed four-times-resolution wordmark")
 	check(main.single_player_button.get_theme_font("font").get_font_name() == "Oswald" and main.theme.default_font.get_font_name() == "Golos Text", "exported navigation and body use embedded Cyrillic fonts")
-	check(brand.get_line_count() == 2 and brand.size.y <= 125, "brand keeps its two-line hierarchy")
+	var tagline := home.get_node("Tagline") as Label
+	check(brand.text == "NORTHERN\nLAB" and brand.accessibility_name == "Northern Lab" and brand.self_modulate.a == 0.0 and absf(brand.size.y - 114.6667) < 0.1 and artwork != null and artwork.position == Vector2.ZERO and artwork.size == Vector2(430, 115) and absf(tagline.position.y - 191.0) < 0.1, "wordmark retains readable semantics and original two-line layout")
 	check(main.single_player_button.get_theme_font_size("font_size") == 21 and main.single_player_button.scale == Vector2.ONE, "compact navigation retains native font sizing without scaling text")
 	await screenshot("export-menu-home")
 	click(main.single_player_button)

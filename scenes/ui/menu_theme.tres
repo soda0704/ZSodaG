@@ -1,7 +1,6 @@
 [gd_resource type="Theme" format=3 uid="uid://80qoqxslm4nr"]
 
 [ext_resource type="FontVariation" uid="uid://op5wq0dlp8j0" path="res://scenes/ui/menu_body_font.tres" id="body"]
-[ext_resource type="FontVariation" uid="uid://doxlvdctdp77r" path="res://scenes/ui/menu_brand_font.tres" id="brand"]
 [ext_resource type="Texture2D" uid="uid://df0jglcr2lddh" path="res://assets/ui/calibration/slider_thumb.svg" id="calibration_thumb"]
 [ext_resource type="FontVariation" path="res://scenes/ui/menu_title_font.tres" id="title"]
 
@@ -252,8 +251,6 @@ MenuAction/styles/hover = SubResource("ActionHover")
 MenuAction/styles/hover_pressed = SubResource("ActionHover")
 MenuAction/styles/normal = SubResource("Action")
 MenuAction/styles/pressed = SubResource("Press")
-MenuBrand/base_type = &"Label"
-MenuBrand/fonts/font = ExtResource("brand")
 MenuChoice/base_type = &"OptionButton"
 MenuChoice/fonts/font = ExtResource("body")
 MenuChoice/styles/disabled = SubResource("Disabled")
