@@ -9,7 +9,7 @@ foreach ($name in @('Test-LauncherPython', 'Expand-LauncherPythonArchive')) {
     if (-not $def) { throw "Missing $name" }
     . ([scriptblock]::Create($def.Extent.Text))
 }
-Add-Type -AssemblyName System.IO.Compression.FileSystem
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) ('nlab-python-test-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $testRoot | Out-Null
 function New-Archive {
