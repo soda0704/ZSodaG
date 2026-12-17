@@ -92,6 +92,9 @@ func connect_multiplayer_callbacks() -> void:
 
 
 func initialize_steam() -> void:
+	if "--offline-demo" in OS.get_cmdline_user_args():
+		set_state(SessionState.STEAM_UNAVAILABLE, "Steam disabled for the offline demo.")
+		return
 	set_state(SessionState.STARTING_STEAM, "Starting Steam...")
 	if not Engine.has_singleton("Steam"):
 		var missing_reason := (

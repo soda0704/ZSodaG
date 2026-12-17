@@ -20,9 +20,11 @@ static func default_root() -> String:
 	# In the editor the executable belongs to Godot, not to this project.
 	# An editor binary running --main-pack has no physical res:// directory.
 	var project_dir := ProjectSettings.globalize_path("res://")
-	var base_dir := project_dir if OS.has_feature("editor") and project_dir.is_absolute_path() \
-		else OS.get_executable_path().get_base_dir()
-	return base_dir.path_join(DEFAULT_ROOT)
+	if OS.has_feature("editor") and project_dir.is_absolute_path():
+		return project_dir.path_join(DEFAULT_ROOT)
+	if OS.has_feature("linux") or OS.has_feature("macos"):
+		return "user://" + DEFAULT_ROOT
+	return OS.get_executable_path().get_base_dir().path_join(DEFAULT_ROOT)
 
 static func directory(scope: String) -> String:
 	return str(ProjectSettings.get_setting(ROOT_SETTING, default_root())).path_join(

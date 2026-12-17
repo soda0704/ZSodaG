@@ -86,7 +86,7 @@ func run() -> void:
 	var changed := false
 	for section in preset.get_sections():
 		if not section.begins_with("preset.") or section.ends_with(".options"): continue
-		if preset.get_value(section, "platform", "") != "Windows Desktop": continue
+		if preset.get_value(section, "platform", "") not in ["Windows Desktop", "Linux", "macOS"]: continue
 		changed = changed or preset.get_value(section, "export_filter", "") != "resources" or preset.get_value(section, "export_files", PackedStringArray()) != paths
 		preset.set_value(section, "export_filter", "resources")
 		preset.set_value(section, "export_files", paths)
