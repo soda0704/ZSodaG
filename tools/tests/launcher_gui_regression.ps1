@@ -8,6 +8,7 @@ New-Item -ItemType Directory -Path $outputDirectory | Out-Null
 $outputExecutable = Join-Path $outputDirectory 'NorthernLab.exe'
 Set-Content -LiteralPath $outputExecutable -Value 'test build'
 Initialize-LauncherProcessCapture
+$projectRoot = $testRoot # Route mocked package outputs away from real builds.
 $testHost = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
 $fake = Join-Path $testRoot 'worker.ps1'
 Set-Content -LiteralPath $fake -Encoding UTF8 -Value @'
@@ -33,6 +34,10 @@ function Test-WorkerUi {
     $script:buildWorker = [NorthernLab.Launcher.ProcessCapture]::new($testHost, $arguments, $repoRoot, @{})
     $script:buildWorker.Start((Join-Path $script:buildSession 'worker.stdout.log'), (Join-Path $script:buildSession 'worker.stderr.log'))
     $script:buildInProgress = $true
+    $script:activeBuildTarget = if ($Mode -eq 'linux') { 'linux' } else { 'dev' }
+    if ($Mode -eq 'linux') {
+        New-Item -ItemType Directory -Path (Join-Path $projectRoot 'build/playtest-packages/linux/linux') -Force | Out-Null
+    }
     $script:closeAfterBuild = $false
     $playButton.IsEnabled = $false
     $rebuildButton.IsEnabled = $false
@@ -63,13 +68,30 @@ function Test-WorkerUi {
     if ($Mode -eq 'success' -and (-not $playButton.IsEnabled -or -not $statusText.Text.Contains('Ready.'))) {
         throw 'Worker completion did not enable Play.'
     }
+    if ($Mode -eq 'linux' -and (-not $playButton.IsEnabled -or -not $rebuildButton.IsEnabled -or -not $buildTargetBox.IsEnabled -or -not $statusText.Text.Contains('Ready.'))) {
+        throw 'Linux package completion must restore the Dev Play button and the target picker.'
+    }
     if ($Mode -ne 'cancel' -and -not $observations.liveOutput) { throw 'Worker log was delayed until exit.' }
     Write-Output "PASS UI stays responsive and handles $Mode without a console window."
 }
 
 try {
+    $realBuild = (Get-Item Function:Invoke-LauncherBuild).ScriptBlock
+    $script:observedTarget = ''
+    try {
+        Set-Item Function:Invoke-LauncherBuild -Value { param($Target) $script:observedTarget = $Target }
+        for ($i = 0; $i -lt 4; $i++) {
+            $buildTargetBox.SelectedIndex = $i
+            $click = [System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)
+            $rebuildButton.RaiseEvent($click)
+            if ($script:observedTarget -ne @('dev', 'windows', 'linux', 'macos')[$i]) { throw "Wrong selected target at index $i" }
+        }
+        Write-Output 'PASS actual WPF picker and Build button select all four worker targets.'
+    }
+    finally { Set-Item Function:Invoke-LauncherBuild -Value $realBuild; $buildTargetBox.SelectedIndex = 0 }
     Test-WorkerUi 'failure'
     Test-WorkerUi 'success'
+    Test-WorkerUi 'linux'
     Test-WorkerUi 'cancel'
 }
 finally {

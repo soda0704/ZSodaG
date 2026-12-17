@@ -695,6 +695,7 @@ function Get-LauncherSettings {
         MasterVolume = 80.0
         MusicVolume = 70.0
         MouseSensitivity = 1.0
+        PackageGodot = ""
     }
     if (-not (Test-Path -LiteralPath $settingsPath)) {
         return [PSCustomObject]$defaults
@@ -763,8 +764,47 @@ function Write-BuildSessionState {
     else { [IO.File]::Move($pending, $path) }
 }
 
+function Invoke-PlaytestPackage {
+    param([string]$Target, [string]$Session)
+    if ($Target -notin @('windows', 'linux', 'macos')) { throw "Unknown package target: $Target" }
+    $godotPath = Join-Path $Session 'godot.txt'
+    if (Test-Path -LiteralPath $godotPath -PathType Leaf) {
+        $packageGodot = (Get-Content -LiteralPath $godotPath -Encoding UTF8 -Raw).Trim()
+        if (-not (Test-Path -LiteralPath $packageGodot -PathType Leaf)) { throw 'Selected Godot executable was not found. Choose it again.' }
+    }
+    else {
+        Initialize-LocalGodot
+        $packageGodot = $localGodot
+    }
+    $python = Get-Command python.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $prefix = @()
+    if (-not $python -or $python.Source -like '*\WindowsApps\*') {
+        $python = Get-Command py.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        $prefix = @('-3')
+    }
+    if (-not $python) { throw 'Install Python 3.11+ (with the py launcher) to build Playtest packages.' }
+    $scriptPath = Join-Path $PSScriptRoot 'launcher_package.py'
+    $quoted = @($scriptPath, '--target', $Target, '--root', $projectRoot, '--godot', $packageGodot, '--session', $Session) | ForEach-Object { '"' + $_ + '"' }
+    Write-BuildSessionState $Session 'running' "Building $Target Playtest package..."
+    Invoke-GodotBuildStep -Name ('package-' + $Target) -TimeoutSeconds 7200 -Executable $python.Source -Arguments ($prefix + $quoted) -PlainArguments
+    if (Test-Path -LiteralPath (Join-Path $Session 'cancel.flag')) { throw [System.OperationCanceledException]::new('Build cancelled by the launcher.') }
+    $packageFolder = Join-Path $projectRoot ('build/playtest-packages/' + $Target + '/' + (Split-Path -Leaf $Session))
+    if (-not (Test-Path -LiteralPath $packageFolder -PathType Container)) { throw 'Validated package folder was not published.' }
+    Write-BuildSessionState $Session 'complete' "Ready. $Target package: $packageFolder"
+}
+
 if ($BuildOnly) {
     try {
+        $target = 'dev'
+        if ($BuildSessionDirectory) {
+            $targetPath = Join-Path $BuildSessionDirectory 'target.txt'
+            if (Test-Path -LiteralPath $targetPath -PathType Leaf) { $target = (Get-Content -LiteralPath $targetPath -Raw).Trim() }
+        }
+        if ($target -ne 'dev') {
+            Invoke-PlaytestPackage -Target $target -Session $BuildSessionDirectory
+            if ($Hosted) { return }
+            exit 0
+        }
         Invoke-DevelopmentBuild -StatusCallback {
             param($message)
             if ($BuildSessionDirectory) { Write-BuildSessionState $BuildSessionDirectory 'running' $message }
@@ -914,6 +954,16 @@ $xaml = @'
                             BorderBrush="#E45D53"
                             FontSize="15"
                             FontWeight="SemiBold"/>
+                    <TextBlock Text="&#x426;&#x435;&#x43B;&#x44C; &#x441;&#x431;&#x43E;&#x440;&#x43A;&#x438;" Foreground="#D5E1E7" Margin="0,12,0,2"/>
+                    <ComboBox x:Name="BuildTargetBox" Height="34" SelectedIndex="0"
+                              AutomationProperties.Name="Build target">
+                        <ComboBoxItem Tag="dev" Content="Windows x64 &#xB7; Dev"/>
+                        <ComboBoxItem Tag="windows" Content="Windows x64 &#xB7; Playtest (Installer + ZIP)"/>
+                        <ComboBoxItem Tag="linux" Content="Linux x86_64 &#xB7; Playtest (offline TAR.GZ)"/>
+                        <ComboBoxItem Tag="macos" Content="macOS 15+ &#xB7; Playtest (Intel + Apple Silicon ZIP)"/>
+                    </ComboBox>
+                    <Button x:Name="PackageGodotButton" Content="Godot 4.7 &#xB7; Playtest..." Height="30" Margin="0,6,0,0"
+                            ToolTip="Select the Godot editor and install matching export templates for Playtest. Windows Dev is unchanged."/>
                     <Grid Margin="0,10,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -970,11 +1020,14 @@ $vSyncBox = $window.FindName("VSyncBox")
 $playButton = $window.FindName("PlayButton")
 $rebuildButton = $window.FindName("RebuildButton")
 $openBuildButton = $window.FindName("OpenBuildButton")
+$buildTargetBox = $window.FindName("BuildTargetBox")
+$packageGodotButton = $window.FindName("PackageGodotButton")
 $statusText = $window.FindName("StatusText")
 $statusDot = $window.FindName("StatusDot")
 $buildLog = $window.FindName("BuildLog")
 $buildProgress = $window.FindName("BuildProgress")
 $script:buildInProgress = $false
+$script:activeBuildTarget = 'dev'
 $script:buildCancelled = $false
 
 if (Test-Path -LiteralPath $backgroundPath) {
@@ -1078,9 +1131,14 @@ function Update-LauncherBuild {
         $buildProgress.IsIndeterminate = $false
         $buildProgress.Visibility = 'Collapsed'
         $rebuildButton.IsEnabled = $true
-        if ($exitCode -eq 0 -and $state -and $state.state -eq 'complete' -and (Test-Path -LiteralPath $outputExecutable)) {
-            Set-LauncherStatus 'Ready. Build and shortcut updated.' '#55C58A'
-            $playButton.IsEnabled = $true
+        $buildTargetBox.IsEnabled = $true
+        $packageGodotButton.IsEnabled = $true
+        $packageFolder = Join-Path $projectRoot ('build/playtest-packages/' + $script:activeBuildTarget + '/' + (Split-Path -Leaf $script:buildSession))
+        $resultExists = if ($script:activeBuildTarget -eq 'dev') { Test-Path -LiteralPath $outputExecutable -PathType Leaf }
+                        else { Test-Path -LiteralPath $packageFolder -PathType Container }
+        if ($exitCode -eq 0 -and $state -and $state.state -eq 'complete' -and $resultExists) {
+            Set-LauncherStatus $state.message '#55C58A'
+            $playButton.IsEnabled = Test-Path -LiteralPath $outputExecutable -PathType Leaf
         }
         else {
             $message = if ($state -and $state.state -eq 'failed') { $state.message } else {
@@ -1106,7 +1164,10 @@ function Update-LauncherBuild {
 }
 
 function Invoke-LauncherBuild {
+    param([string]$Target = 'dev')
     if ($script:buildInProgress) { return }
+    if ($Target -notin @('dev', 'windows', 'linux', 'macos')) { return }
+    $script:activeBuildTarget = $Target
     $script:closeAfterBuild = $false
     $buildLog.Clear()
     $playButton.IsEnabled = $false
@@ -1114,12 +1175,18 @@ function Invoke-LauncherBuild {
         Initialize-LauncherProcessCapture
         $script:buildSession = Join-Path $buildLogDirectory ('sessions/' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $script:buildSession -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $script:buildSession 'target.txt'), $Target, [Text.UTF8Encoding]::new($false))
+        if ($Target -ne 'dev' -and -not [string]::IsNullOrWhiteSpace($script:launcherSettings.PackageGodot)) {
+            [IO.File]::WriteAllText((Join-Path $script:buildSession 'godot.txt'), $script:launcherSettings.PackageGodot, [Text.UTF8Encoding]::new($false))
+        }
         $hostExecutable = Initialize-LauncherHost
         $workerArguments = '--build "' + $script:buildSession + '"'
         $script:buildWorker = [NorthernLab.Launcher.ProcessCapture]::new($hostExecutable, $workerArguments, $projectRoot, @{})
         $script:buildWorker.Start((Join-Path $script:buildSession 'worker.stdout.log'), (Join-Path $script:buildSession 'worker.stderr.log'))
         $script:buildInProgress = $true
         $rebuildButton.IsEnabled = $false
+        $buildTargetBox.IsEnabled = $false
+        $packageGodotButton.IsEnabled = $false
         $buildProgress.Visibility = 'Visible'
         $buildProgress.IsIndeterminate = $true
         Set-LauncherStatus 'Starting build...'
@@ -1129,6 +1196,9 @@ function Invoke-LauncherBuild {
         if ($script:buildWorker) { $script:buildWorker.Dispose(); $script:buildWorker = $null }
         $script:buildInProgress = $false
         $rebuildButton.IsEnabled = $true
+        $buildTargetBox.IsEnabled = $true
+        $packageGodotButton.IsEnabled = $true
+        $playButton.IsEnabled = Test-Path -LiteralPath $outputExecutable -PathType Leaf
         Set-LauncherStatus "Build error: $($_.Exception.Message)" '#E45D53'
         Add-LauncherBuildOutput $_.Exception.ToString()
     }
@@ -1165,13 +1235,34 @@ $playButton.Add_Click({
     }
 })
 
+$packageGodotButton.Add_Click({
+    $dialog = [Microsoft.Win32.OpenFileDialog]::new()
+    $dialog.Title = 'Godot 4.7 / 4.7.2 stable for Playtest'
+    $dialog.Filter = 'Godot executable (*.exe)|*.exe'
+    $dialog.CheckFileExists = $true
+    if ($dialog.ShowDialog($window)) {
+        $script:launcherSettings.PackageGodot = $dialog.FileName
+        Save-LauncherSettings $script:launcherSettings
+        $packageGodotButton.ToolTip = $dialog.FileName
+        Set-LauncherStatus ('Playtest Godot: ' + [IO.Path]::GetFileName($dialog.FileName))
+    }
+})
+
 $rebuildButton.Add_Click({
-    Invoke-LauncherBuild
+    Invoke-LauncherBuild -Target ([string]$buildTargetBox.SelectedItem.Tag)
 })
 
 $openBuildButton.Add_Click({
-    New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
-    Start-Process explorer.exe -ArgumentList @("`"$outputDirectory`"")
+    $target = [string]$buildTargetBox.SelectedItem.Tag
+    $folder = $outputDirectory
+    if ($target -ne 'dev') {
+        $folder = Join-Path $projectRoot ('build/playtest-packages/' + $target)
+        $latest = Get-ChildItem -LiteralPath $folder -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -notlike '*.pending' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($latest) { $folder = $latest.FullName }
+    }
+    New-Item -ItemType Directory -Path $folder -Force | Out-Null
+    Start-Process explorer.exe -ArgumentList @("`"$folder`"")
 })
 
 $windowModeBox.Add_SelectionChanged({ Update-SettingsFromUi })
