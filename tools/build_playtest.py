@@ -19,6 +19,50 @@ from tempfile import TemporaryDirectory
 import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
+RUNTIME_FILES = (
+    "NorthernLab.exe", "steam_api64.dll", "steam_appid.txt", "game_actions_480.vdf",
+    "libgodotsteam.windows.template_release.x86_64.dll",
+    "libterrain.windows.release.x86_64.dll",
+)
+AUDIT_SCHEMA = 2
+
+
+def runtime_manifest(payload: Path) -> dict[str, str]:
+    for name in RUNTIME_FILES:
+        if not (payload / name).is_file():
+            raise RuntimeError(f"Missing runtime file: {name}; rebuild the candidate")
+    return {name: digest(payload / name) for name in RUNTIME_FILES}
+
+
+def write_json_atomic(path: Path, data: dict) -> None:
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(path)
+
+
+def read_record(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if data.get("schema") == AUDIT_SCHEMA:
+            return data
+    except (OSError, ValueError, AttributeError):
+        pass
+    raise RuntimeError(f"No supported provenance in {path.name}; rebuild the candidate")
+
+
+def checkout_provenance(godot: str, version: str, dirty_before: bool) -> dict:
+    def output(args: list[str]) -> str:
+        return subprocess.check_output(args, cwd=ROOT, text=True, timeout=30).strip()
+
+    return {
+        "version": version,
+        "revision": output(["git", "rev-parse", "HEAD"]),
+        "dirty_checkout": dirty_before,
+        "godot_version": output([godot, "--version"]),
+        "network_identity": re.search(
+            r'identity="([^"]+)"', (ROOT / "network_build.cfg").read_text(encoding="utf-8")
+        )[1],
+    }
 
 
 def run(args: list[str], name: str, timeout: int = 300) -> None:
@@ -50,28 +94,42 @@ def main() -> None:
     parser.add_argument("--package-only", action="store_true", help="Repackage an already audited payload")
     parser.add_argument("--verify-existing", action="store_true", help="Rerun every audit on an existing candidate before packaging")
     args = parser.parse_args()
-    version = re.search(r'config/version="([^"]+)"', (ROOT / "project.godot").read_text(encoding="utf-8"))[1]
-    if not re.fullmatch(r"\d+(?:\.\d+){0,3}", version):
-        raise ValueError("The manually configured version must be numeric")
     stamp = datetime.now().strftime("%Y.%m.%d")
-    name = f"NorthernLab-Playtest-{version}-{stamp}-win64"
     payload = ROOT / "build/windows-playtest"
     output = ROOT / "build/distribution"
     payload.mkdir(parents=True, exist_ok=True)
     output.mkdir(parents=True, exist_ok=True)
     exe = payload / "NorthernLab.exe"
     godot = str(args.godot.resolve())
+    candidate_path = payload / ".candidate.json"
+    marker = payload / ".audited.json"
+    if args.package_only and args.verify_existing:
+        parser.error("--package-only and --verify-existing are mutually exclusive")
     if not args.package_only:
         if exe.exists() and not args.verify_existing:
             raise RuntimeError("Candidate folder already contains a build. Preserve or move it before rebuilding.")
+        marker.unlink(missing_ok=True)
         if not args.verify_existing:
+            version = re.search(r'config/version="([^"]+)"', (ROOT / "project.godot").read_text(encoding="utf-8"))[1]
+            if not re.fullmatch(r"\d+(?:\.\d+){0,3}", version):
+                raise ValueError("The manually configured version must be numeric")
+            dirty_before = bool(subprocess.check_output(
+                ["git", "--no-optional-locks", "status", "--porcelain"], cwd=ROOT, timeout=30
+            ).strip())
             run([godot, "--headless", "--editor", "--path", str(ROOT), "--import"], "import")
             run([godot, "--headless", "--path", str(ROOT), "--script", "tools/prepare_level_loading.gd"], "loading-plan")
             run([godot, "--headless", "--path", str(ROOT), "--script", "tools/prepare_export_resources.gd"], "resources")
             run([godot, "--headless", "--path", str(ROOT), "--script", "tools/write_build_identity.gd"], "identity")
+            provenance = checkout_provenance(godot, version, dirty_before)
             run([godot, "--headless", "--path", str(ROOT), "--export-release", "Windows Playtest", str(exe)], "export", 600)
-        (payload / "steam_appid.txt").write_text("480\n", encoding="ascii")
-        shutil.copy2(ROOT / "game_actions_480.vdf", payload / "game_actions_480.vdf")
+            (payload / "steam_appid.txt").write_text("480\n", encoding="ascii")
+            shutil.copy2(ROOT / "game_actions_480.vdf", payload / "game_actions_480.vdf")
+            write_json_atomic(candidate_path, {"schema": AUDIT_SCHEMA, "provenance": provenance,
+                                               "runtime": runtime_manifest(payload),
+                                               "documents": {name: digest(path) for name, path in distribution_sources().items()}})
+        candidate = read_record(candidate_path)
+        if runtime_manifest(payload) != candidate["runtime"]:
+            raise RuntimeError("Candidate runtime files changed after export; rebuild the candidate")
         run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools/tests/run_export_regressions.ps1"), "-Executable", str(exe)], "package-audit", 2400)
         run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools/tests/run_export_regressions.ps1"), "-Executable", str(exe), "-Graphical"], "graphical-audit", 900)
         smoke_data = ROOT / "tools/.local/playtest-build/startup-userdata"
@@ -86,38 +144,55 @@ def main() -> None:
                     os.environ.pop(key, None)
                 else:
                     os.environ[key] = value
-        (payload / ".audited.json").write_text(json.dumps({"exe_sha256": digest(exe)}, indent=2))
-    marker = payload / ".audited.json"
-    if not marker.exists() or json.loads(marker.read_text())["exe_sha256"] != digest(exe):
-        raise RuntimeError("Payload was not audited or its executable changed")
-    # The candidate may contain logs, saves or files left by a previous export.
-    # Only runtime files enter the clean packaging directory.
+        if runtime_manifest(payload) != candidate["runtime"]:
+            raise RuntimeError("Candidate runtime files changed during the audit")
+        write_json_atomic(marker, candidate)
+    audited = read_record(marker)
+    if runtime_manifest(payload) != audited["runtime"]:
+        raise RuntimeError("An audited runtime file changed; rebuild the candidate")
+    provenance = audited["provenance"]
+    version = provenance["version"]
+    if not re.fullmatch(r"\d+(?:\.\d+){0,3}", version):
+        raise RuntimeError("Invalid version in the audited provenance")
+    name = f"NorthernLab-Playtest-{version}-{stamp}-win64"
+    # Stage only shipped files. Verify staged bytes too, not only the source paths.
     with TemporaryDirectory(prefix="playtest-package-", dir=ROOT / "tools/.local") as staging:
         clean_payload = Path(staging)
-        for filename in ("NorthernLab.exe", "steam_api64.dll", "steam_appid.txt", "game_actions_480.vdf",
-                         "libgodotsteam.windows.template_release.x86_64.dll",
-                         "libterrain.windows.release.x86_64.dll"):
+        for filename in RUNTIME_FILES:
             shutil.copy2(payload / filename, clean_payload / filename)
-        package(args, clean_payload, output, name, version, stamp)
+        if runtime_manifest(clean_payload) != audited["runtime"]:
+            raise RuntimeError("Runtime files changed while staging")
+        documents = distribution_sources()
+        if documents.keys() != audited["documents"].keys():
+            raise RuntimeError("Distribution documents changed; rebuild the candidate")
+        for filename, source in documents.items():
+            dest = clean_payload / filename
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, dest)
+            if digest(dest) != audited["documents"][filename]:
+                raise RuntimeError(f"Distribution document changed: {filename}; rebuild the candidate")
+        package(args, clean_payload, output, name, version, stamp, provenance)
 
 
-def package(args: argparse.Namespace, payload: Path, output: Path, name: str, version: str, stamp: str) -> None:
-    shutil.copy2(ROOT / "tools/distribution/start_here.txt", payload / "start_here.txt")
-    licenses = payload / "Licenses"
+def distribution_sources() -> dict[str, Path]:
+    paths = {
+        "start_here.txt": ROOT / "tools/distribution/start_here.txt",
+        "Licenses/Crafting-Attribution.md": ROOT / "assets/models/crafting/readme.md",
+        "Licenses/godot_license.txt": ROOT / "tools/distribution/godot_license.txt",
+        "Licenses/godot_copyright.txt": ROOT / "tools/distribution/godot_copyright.txt",
+    }
     for base in (ROOT / "assets", ROOT / "addons"):
         for source in base.rglob("*"):
-            if source.is_file() and source.suffix.lower() in (".txt", ".md") and any(word in source.stem.lower() for word in ("license", "attribution", "credits", "ofl")):
-                dest = licenses / source.relative_to(ROOT)
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(source, dest)
-    shutil.copy2(ROOT / "assets/models/crafting/readme.md", licenses / "Crafting-Attribution.md")
-    godot_license = ROOT / "tools/distribution/godot_license.txt"
-    if not godot_license.exists():
-        raise RuntimeError("Godot license text is required")
-    shutil.copy2(godot_license, licenses / godot_license.name)
-    shutil.copy2(ROOT / "tools/distribution/godot_copyright.txt", licenses / "godot_copyright.txt")
-    identity = (ROOT / "network_build.cfg").read_text(encoding="utf-8")
-    info = {"product": "NorthernLab Playtest", "version": version, "date": stamp, "platform": "Windows 10/11 x64", "configuration": "release", "steam_app_id": 480, "network_identity": re.search(r'identity="([^"]+)"', identity)[1], "files": {p.relative_to(payload).as_posix(): digest(p) for p in distributable_files(payload) if p.name not in ("BUILD_INFO.json", ".audited.json")}}
+            if source.is_file() and source.suffix.lower() in (".txt", ".md") and any(
+                word in source.stem.lower() for word in ("license", "attribution", "credits", "ofl")
+            ):
+                paths["Licenses/" + source.relative_to(ROOT).as_posix()] = source
+    return paths
+
+
+def package(args: argparse.Namespace, payload: Path, output: Path, name: str, version: str,
+            stamp: str, provenance: dict) -> None:
+    info = {"product": "NorthernLab Playtest", "version": version, "date": stamp, "platform": "Windows 10/11 x64", "configuration": "release", "steam_app_id": 480, "network_identity": provenance["network_identity"], "provenance": provenance, "files": {p.relative_to(payload).as_posix(): digest(p) for p in distributable_files(payload) if p.name not in ("BUILD_INFO.json", ".audited.json")}}
     (payload / "BUILD_INFO.json").write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
     run([str(args.iscc.resolve()), f"/DGameVersion={version}", f"/DPackageName={name}", f"/DPayloadDir={payload}", f"/DOutputDir={output}", str(ROOT / "tools/distribution/playtest.iss")], "installer", 600)
     archive = output / f"{name}-Portable.zip"
