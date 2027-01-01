@@ -11,7 +11,11 @@ uniform sampler2D crust : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 finish;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float drift = 0.0;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+uniform float snow_line = -1000.0;
+#else
 instance uniform float snow_line = -1000.0;
+#endif
 uniform sampler2D lamp_mask : source_color, hint_default_black;
 uniform float lamp_strength = 0.0;
 varying vec3 point_world;

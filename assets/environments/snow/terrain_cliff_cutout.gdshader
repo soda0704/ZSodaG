@@ -18,8 +18,14 @@ const float INTERACTIVE_SNOW_DEPTH_RANGE = 1.0;
 uniform vec2 snow_tile_origins[12];
 uniform int snow_tile_count = 0;
 uniform float snow_clock = 0.0;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+// Only the extra snow grids carry a negative UV2 marker. Terrain3D chunks
+// share the shader and must not allocate a block of instance uniforms each.
+varying flat float snow_grid_marker;
+#else
 instance uniform bool fine_snow_mesh = false;
 instance uniform vec4 snow_coarse_edges = vec4(1.0);
+#endif
 uniform vec2 fine_snow_origins[4];
 uniform int fine_snow_tile_count = 0;
 
@@ -417,6 +423,10 @@ vec2 snow_surface_at_grid(vec2 grid, float filter_spacing) {
 }
 
 void vertex() {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+ snow_grid_marker = UV2.x;
+ bool fine_snow_mesh = snow_grid_marker < -0.5;
+#endif
  vec3 fine_normal = vec3(0.0, 1.0, 0.0);
  
  v_vertex = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -484,6 +494,17 @@ void vertex() {
   v_vertex.y = ground + depth;
   // Match the coarse edge to keep the transition watertight at integer tile boundaries.
   vec4 faces = vec4(8.0) + vec4(VERTEX.x, -VERTEX.x, VERTEX.z, -VERTEX.z);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+  vec4 snow_coarse_edges = vec4(1.0);
+  vec2 origin = MODEL_MATRIX[3].xz - vec2(8.0);
+  for (int i = 0; i < fine_snow_tile_count; i++) {
+   vec2 delta = fine_snow_origins[i] - origin;
+   if (delta == vec2(-16.0, 0.0)) snow_coarse_edges.x = 0.0;
+   if (delta == vec2(16.0, 0.0)) snow_coarse_edges.y = 0.0;
+   if (delta == vec2(0.0, -16.0)) snow_coarse_edges.z = 0.0;
+   if (delta == vec2(0.0, 16.0)) snow_coarse_edges.w = 0.0;
+  }
+#endif
   faces += (vec4(1.0) - snow_coarse_edges) * 16.0;
   float edge = min(min(faces.x, faces.y), min(faces.z, faces.w));
   if (edge < 1.25) {
@@ -718,6 +739,9 @@ void extra_polar_surfaces(vec3 p, out float bed, out float coast) {
 }
 
 void fragment() {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+ bool fine_snow_mesh = snow_grid_marker < -0.5;
+#endif
  if (!fine_snow_mesh && fine_snow_tile_count > 0) {
   for (int slot = 0; slot < fine_snow_tile_count; slot++) {
    vec2 local_snow = v_vertex.xz - fine_snow_origins[slot];

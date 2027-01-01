@@ -8,16 +8,29 @@ const MAX_VISIBLE_TILES := 4
 const VISIBLE_RADIUS := 22.0
 const ENTRY_TILES := [Vector2(-48, -16), Vector2(-48, 0)]
 
-var _grid := PlaneMesh.new()
+var _grid: Mesh
+var _compatibility := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 var _instances: Array[MeshInstance3D] = []
 var _patches: Dictionary[Vector2, MeshInstance3D] = {}
 var _update_at := 0.0
 var _visible_count := 0
 
 func _init() -> void:
-	_grid.size = Vector2.ONE * TILE_SIZE
-	_grid.subdivide_width = 95
-	_grid.subdivide_depth = 95
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE * TILE_SIZE
+	plane.subdivide_width = 95
+	plane.subdivide_depth = 95
+	_grid = plane
+	if _compatibility:
+		# A single shared vertex marker replaces per-instance uniforms on OpenGL.
+		var arrays := plane.get_mesh_arrays()
+		var marker := PackedVector2Array()
+		marker.resize(arrays[Mesh.ARRAY_VERTEX].size())
+		marker.fill(Vector2(-1, 0))
+		arrays[Mesh.ARRAY_TEX_UV2] = marker
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		_grid = mesh
 
 func update(host: Node3D, terrain: Terrain3D, origins: PackedVector2Array, clock: float) -> void:
 	if clock < _update_at:
@@ -62,6 +75,8 @@ func update(host: Node3D, terrain: Terrain3D, origins: PackedVector2Array, clock
 			patch.position = Vector3(center.x, 0.0, center.y)
 			_patches[origin] = patch
 		var patch := _patches[origin]
+		patch.show()
+		if _compatibility: continue
 		# Only outside edges transition to Terrain3D. Adjacent fine grids already meet.
 		var coarse_edges := Vector4.ONE
 		for neighbor in count:
@@ -72,7 +87,6 @@ func update(host: Node3D, terrain: Terrain3D, origins: PackedVector2Array, clock
 				Vector2.UP: coarse_edges.z = 0.0
 				Vector2.DOWN: coarse_edges.w = 0.0
 		RenderingServer.instance_geometry_set_shader_parameter(patch.get_instance(), &"snow_coarse_edges", coarse_edges)
-		patch.show()
 	terrain.material.set_shader_param("fine_snow_origins", visible_origins)
 	if count != _visible_count:
 		terrain.material.set_shader_param("fine_snow_tile_count", count)
@@ -96,6 +110,7 @@ func _acquire_patch(host: Node3D, terrain: Terrain3D) -> MeshInstance3D:
 	patch.custom_aabb = AABB(Vector3(-half_tile, bottom, -half_tile), Vector3(TILE_SIZE, top - bottom, TILE_SIZE))
 	host.add_child(patch)
 	RenderingServer.instance_geometry_set_material_override(patch.get_instance(), terrain.material.get_material_rid())
-	RenderingServer.instance_geometry_set_shader_parameter(patch.get_instance(), &"fine_snow_mesh", true)
+	if not _compatibility:
+		RenderingServer.instance_geometry_set_shader_parameter(patch.get_instance(), &"fine_snow_mesh", true)
 	_instances.append(patch)
 	return patch
