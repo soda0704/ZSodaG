@@ -102,8 +102,12 @@ func run() -> void:
 	await wait_ui()
 	check(menu.is_menu_open() and menu.settings_panel.is_visible_in_tree(), "real click in exported menu opens settings")
 	check(menu.settings_panel.size.x <= 1380 and menu.settings_panel.navigation.get_child_count() == 4 and menu.shell.header.get_child_count() == 0, "settings use a compact sidebar instead of header buttons")
+	menu.settings_panel.select_category(0)
+	check((menu.settings_panel.rows.find_child("HDRWhite", true, false) == null) == OS.has_feature("macos"), "HDR reference white follows platform support")
 	menu.settings_panel.select_category(1)
 	await wait_ui()
+	var fxaa := menu.settings_panel.rows.find_child("FXAA", true, false) as BaseButton
+	check(fxaa != null and fxaa.disabled == (RenderingServer.get_current_rendering_method() == "gl_compatibility"), "FXAA control follows renderer support")
 	var first_row = menu.settings_panel.rows.get_child(0)
 	var motion := InputEventMouseMotion.new()
 	motion.position = first_row.get_global_transform_with_canvas() * (first_row.size * 0.5)

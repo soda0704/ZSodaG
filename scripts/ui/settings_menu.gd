@@ -20,7 +20,7 @@ const QUALITY := [
 	["TrackCount", "Следы на снегу", 32, 512, 32, ""],
 ]
 const QUALITY_HINTS := {
-	"HDRWhite": "Опорная яркость при включённом HDR. Требуются HDR-дисплей и HDR в Windows.",
+	"HDRWhite": "Опорная яркость при включённом HDR. Включите HDR в настройках дисплея.",
 	"Scale": "Разрешение 3D-мира. Интерфейс сохраняет чёткость; меньшее значение снижает нагрузку.",
 	"MSAA": "Сглаживание краёв геометрии. ×4 и ×8 заметно повышают нагрузку.",
 	"FXAA": "Экранное сглаживание; может немного смягчать мелкие детали.",
@@ -211,7 +211,8 @@ func select_category(index: int) -> void:
 			_toggle("ShowFPS", "Показывать FPS")
 			_toggle("ReduceMenuMotion", "Снизить движение меню")
 			_toggle("HDR", "HDR", true, not DisplayServer.window_is_hdr_output_supported())
-			_numeric("HDRWhite", "Опорная яркость HDR", 100, 400, 20, " нит", true)
+			if not OS.has_feature("macos"):
+				_numeric("HDRWhite", "Опорная яркость HDR", 100, 400, 20, " нит", true)
 			var calibration_row := _row("Калибровка экрана", "DisplayCalibration")
 			var calibration_button := NorthernMenuStyle.button("Настроить", func():
 				_menu.open_display_calibration(false, func(accepted: bool):
@@ -243,7 +244,7 @@ func select_category(index: int) -> void:
 			_choice("Preset", "Общее качество", ["Свои настройки", "Низкое", "Среднее", "Высокое"], [0, 1, 2, 3], true)
 			for spec in QUALITY:
 				if spec.size() == 2:
-					_toggle(spec[0], spec[1], true)
+					_toggle(spec[0], spec[1], true, spec[0] == "FXAA" and RenderingServer.get_current_rendering_method() == "gl_compatibility")
 				elif spec.size() == 4:
 					_choice(spec[0], spec[1], spec[2], spec[3], true)
 				else:
@@ -351,7 +352,8 @@ func _toggle(key: String, text: String, graphics: bool = false, disabled: bool =
 	button.theme_type_variation = &"MenuToggle"
 	button.custom_minimum_size = Vector2(VALUE_COLUMN_WIDTH, 40)
 	button.disabled = disabled
-	button.tooltip_text = "Нужны HDR-дисплей и включённый HDR в Windows." if disabled else ""
+	if disabled:
+		button.tooltip_text = "Сглаживание FXAA недоступно в OpenGL." if key == "FXAA" else "Нужны HDR-дисплей и включённый HDR в настройках системы."
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(button)
 	button.pressed.connect(func():

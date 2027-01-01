@@ -106,7 +106,7 @@ func apply_display_output() -> void:
 	# Re-evaluate support after changing monitors even when graphics are identical.
 	var supported := DisplayServer.window_is_hdr_output_supported()
 	DisplayServer.window_request_hdr_output(bool(values.HDR) and supported)
-	if supported:
+	if supported and not OS.has_feature("macos"):
 		DisplayServer.window_set_hdr_output_reference_luminance(float(values.HDRWhite))
 
 func _apply_antialiasing(viewport: Viewport) -> void:
