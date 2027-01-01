@@ -54,6 +54,13 @@ function Get-SteamLibraries {
 
 
 function Find-SteamGodot {
+    # A pinned development editor takes priority over Steam's auto-updated copy.
+    if ($env:GODOT_DEV) {
+        if (-not (Test-Path -LiteralPath $env:GODOT_DEV -PathType Leaf)) {
+            throw "GODOT_DEV must point to a Godot executable: $env:GODOT_DEV"
+        }
+        return (Resolve-Path -LiteralPath $env:GODOT_DEV).Path
+    }
     foreach ($steamLibrary in Get-SteamLibraries) {
         $candidate = Join-Path $steamLibrary (
             "steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe"
@@ -262,37 +269,6 @@ function Initialize-ExportTemplate {
 }
 
 
-function Remove-LegacyArtifacts {
-    $safeBuildRoot = (Join-Path $projectRoot "build")
-    foreach ($legacyDirectoryName in @("audit", "dev")) {
-        $legacyDirectory = Join-Path $safeBuildRoot $legacyDirectoryName
-        if (Test-Path -LiteralPath $legacyDirectory) {
-            $resolvedLegacy = (Resolve-Path -LiteralPath $legacyDirectory).Path
-            $resolvedBuildRoot = (Resolve-Path -LiteralPath $safeBuildRoot).Path
-            if (
-                $resolvedLegacy.StartsWith(
-                    $resolvedBuildRoot + "\",
-                    [System.StringComparison]::OrdinalIgnoreCase
-                )
-            ) {
-                Remove-Item -LiteralPath $resolvedLegacy -Recurse -Force
-            }
-        }
-    }
-
-    foreach ($legacyShortcutName in @(
-        "NorthernLab - Editor.lnk",
-        "NorthernLab - Godot.lnk",
-        "NorthernLab Dev.lnk"
-    )) {
-        $legacyShortcut = Join-Path $projectRoot $legacyShortcutName
-        if (Test-Path -LiteralPath $legacyShortcut) {
-            Remove-Item -LiteralPath $legacyShortcut -Force
-        }
-    }
-}
-
-
 function New-LauncherShortcut {
     $hostExecutable = Initialize-LauncherHost
     $shell = New-Object -ComObject WScript.Shell
@@ -315,6 +291,13 @@ function Initialize-LauncherHost {
     $source = Join-Path $projectRoot 'tools/launcher/launcher_host.cs'
     $destination = Join-Path $projectRoot 'tools/.local/NorthernLabLauncher.exe'
     New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
+    # The .NET Framework host otherwise uses legacy MAX_PATH handling, even for
+    # extended paths. Limit this setting to the launcher and its build workers.
+    $config = $destination + '.config'
+    if (-not (Test-Path -LiteralPath $config -PathType Leaf)) {
+        $xml = '<configuration><runtime><AppContextSwitchOverrides value="Switch.System.IO.UseLegacyPathHandling=false;Switch.System.IO.BlockLongPaths=false" /></runtime></configuration>'
+        [IO.File]::WriteAllText($config, $xml, [Text.Encoding]::ASCII)
+    }
     $stamp = $destination + '.sha256'
     $hash = Get-RuntimeFileHash $source
     if ((Test-Path -LiteralPath $destination) -and (Test-Path -LiteralPath $stamp) -and (Get-Content -LiteralPath $stamp -Raw).Trim() -eq $hash) { return $destination }
@@ -386,8 +369,6 @@ function Invoke-GodotBuildStep {
         Set-Content -LiteralPath $stepLog -Value "" -Encoding UTF8
     }
     # Native startup/shutdown errors may only appear on stdout/stderr.
-    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
-    $startInfo.FileName = $Executable
     $finalArguments = @()
     $insertedLog = $false
     foreach ($argument in $Arguments) {
@@ -398,17 +379,9 @@ function Invoke-GodotBuildStep {
         $finalArguments += $argument
     }
     if (-not $PlainArguments -and -not $insertedLog) { $finalArguments += @('--log-file', "`"$logPath`"") }
-    $startInfo.Arguments = $finalArguments -join ' '
-    $startInfo.WorkingDirectory = if ($Executable -eq $localGodot) { $projectRoot } else { Split-Path -Parent $Executable }
-    $startInfo.UseShellExecute = $false
-    $startInfo.CreateNoWindow = $true
-    $startInfo.RedirectStandardOutput = $true
-    $startInfo.RedirectStandardError = $true
-    foreach ($key in $Environment.Keys) {
-        $startInfo.EnvironmentVariables[$key] = [string]$Environment[$key]
-    }
+    $workingDirectory = if ($Executable -eq $localGodot) { $projectRoot } else { Split-Path -Parent $Executable }
     Initialize-LauncherProcessCapture
-    $process = [NorthernLab.Launcher.ProcessCapture]::new($startInfo.FileName, $startInfo.Arguments, $startInfo.WorkingDirectory, $Environment)
+    $process = [NorthernLab.Launcher.ProcessCapture]::new($Executable, ($finalArguments -join ' '), $workingDirectory, $Environment)
     $timedOut = $false
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     try {
@@ -416,7 +389,7 @@ function Invoke-GodotBuildStep {
         while ($true) {
             foreach ($chunk in $process.Drain()) {
                 $displayChunk = [regex]::Replace($chunk.Text, '\x1B\[[0-?]*[ -/]*[@-~]', '')
-                if ($Name -eq 'export' -and -not $chunk.IsError) {
+                if (($Name -eq 'export' -or $Name -like 'package-*') -and -not $chunk.IsError) {
                     # The full per-resource trace stays in the disk log.
                     $displayChunk = [regex]::Replace($displayChunk, '(?m)^\[[^\r\n]*\]\s+savepack\s+\|[^\r\n]*\r?\n?', '')
                 }
@@ -452,6 +425,10 @@ function Invoke-GodotBuildStep {
         } |
         Select-Object -First 1
     if ($exitCode -ne 0 -or $engineError) {
+        if ($Name -like 'package-*') {
+            $detail = Get-Content -LiteralPath $stderrPath -Encoding UTF8 -Tail 1
+            if ($detail) { throw $detail }
+        }
         throw "Godot $Name failed (code $exitCode). See $logPath. $engineError"
     }
 }
@@ -469,6 +446,16 @@ function Publish-DevelopmentBuild {
         if ([System.IO.Path]::GetDirectoryName($absolute) -ne $safeRoot -or
             ($leaf -ne 'windows-dev' -and -not $leaf.StartsWith('.windows-dev-'))) {
             throw "Unsafe build publication path: $absolute"
+        }
+    }
+    if (-not [IO.Path]::GetFileName($StagingDirectory).StartsWith('.windows-dev-') -or
+        -not (Test-Path -LiteralPath (Join-Path $StagingDirectory 'NorthernLab.exe') -PathType Leaf)) {
+        throw "Missing staged game. The previous build and saves were kept."
+    }
+    foreach ($folder in @($safeRoot, $StagingDirectory, $outputDirectory, (Join-Path $outputDirectory 'saves'))) {
+        if ((Test-Path -LiteralPath $folder) -and
+            (Get-Item -Force -LiteralPath $folder).Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) {
+            throw "Cannot publish through a linked directory: $folder"
         }
     }
     if (Test-Path -LiteralPath (Join-Path $StagingDirectory 'saves')) {
@@ -496,7 +483,9 @@ function Publish-DevelopmentBuild {
         throw
     }
     if ($hadPrevious) {
-        Remove-BuildStagingDirectory $backupDirectory
+        # Publication and save migration have committed. Cleanup cannot undo them.
+        try { Remove-BuildStagingDirectory $backupDirectory }
+        catch { Write-Warning "Previous build retained at $backupDirectory. $($_.Exception.Message)" }
     }
 }
 
@@ -507,32 +496,105 @@ function Remove-BuildStagingDirectory {
     if (Test-Path -LiteralPath $Path) {
         $resolved = (Resolve-Path -LiteralPath $Path).Path
         $safeRoot = [System.IO.Path]::GetFullPath((Join-Path $projectRoot "build"))
+        $leaf = [System.IO.Path]::GetFileName($resolved)
         if ([System.IO.Path]::GetDirectoryName($resolved) -ne $safeRoot -or
-            -not [System.IO.Path]::GetFileName($resolved).StartsWith(".windows-dev-")) {
+            ($leaf -notmatch '^\.windows-dev-(?:src-|previous-)?[a-f0-9]{32}$' -and
+             $leaf -notmatch '^\.audit-[a-f0-9]{32}$') -or
+            ([IO.File]::GetAttributes($resolved) -band [IO.FileAttributes]::ReparsePoint)) {
             throw "Unsafe staging path: $resolved"
         }
-        Remove-Item -LiteralPath $resolved -Recurse -Force
+        # Windows PowerShell fails on Vulkan shader cache paths over 260 characters.
+        $longPath = if ($resolved.StartsWith('\\')) { '\\?\UNC\' + $resolved.Substring(2) } else { '\\?\' + $resolved }
+        try { [IO.Directory]::Delete($longPath, $true) }
+        catch [UnauthorizedAccessException], [ArgumentException] {
+            # Read-only files or a legacy host already open before the config update.
+            Remove-Item -LiteralPath $resolved -Recurse -Force
+        }
     }
 }
 
+
+function Copy-DevelopmentSources {
+    param([string]$Source, [string]$Destination, [scriptblock]$PulseCallback)
+    # Copy the runtime inputs, including local edits. Never import over the user's files.
+    New-Item -ItemType Directory -Path $Destination -ErrorAction Stop | Out-Null
+    $pending = New-Object 'System.Collections.Generic.Queue[string]'
+    $pending.Enqueue($Source)
+    $toolsRoot = Join-Path $Source 'tools'
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while ($pending.Count) {
+        $folder = $pending.Dequeue()
+        foreach ($entry in [IO.Directory]::EnumerateFileSystemEntries($folder)) {
+            $name = [IO.Path]::GetFileName($entry)
+            if ($name.StartsWith('.') -and $name -ne '.gdignore') { continue }
+            $flags = [IO.File]::GetAttributes($entry)
+            $relative = $entry.Substring($Source.Length + 1)
+            # Only these preparation scripts run inside the source copy.
+            if ($folder -eq $toolsRoot -and $name -notmatch '^(prepare_level_loading|prepare_export_resources|write_build_identity)\.gd(\.uid)?$') { continue }
+            $target = [IO.Path]::Combine($Destination, $relative)
+            if ($flags -band [IO.FileAttributes]::ReparsePoint) { continue }
+            if ($flags -band [IO.FileAttributes]::Directory) {
+                if ($folder -eq $Source -and $name -notin @('addons','assets','scenes','scripts','tools')) { continue }
+                [IO.Directory]::CreateDirectory($target) | Out-Null
+                $pending.Enqueue($entry)
+            } else {
+                if ($folder -eq $Source -and $name -notin @('project.godot','default_bus_layout.tres','export_presets.cfg','game_actions_480.vdf')) { continue }
+                [IO.File]::Copy($entry, $target)
+            }
+            if ($PulseCallback -and $clock.ElapsedMilliseconds -gt 120) {
+                & $PulseCallback | Out-Null
+                $clock.Restart()
+            }
+        }
+    }
+}
+
+function Restore-ImportSettings {
+    param([string]$Copy, [string]$Cache)
+    # Godot adds destination formats (e.g. ETC2) to sidecars during import.
+    # Restore them only in the temporary copy and only for unchanged settings.
+    # A changed asset is still revalidated by Godot against its imported .md5.
+    $settings = @{}
+    foreach ($path in [IO.Directory]::EnumerateFiles($Copy, '*.import', [IO.SearchOption]::AllDirectories)) {
+        $key = (Get-RuntimeFileHash $path).Replace('/', '_').Replace('+', '-')
+        $file = [IO.Path]::Combine($Cache, $key)
+        $settings[$path] = $file
+        if ([IO.File]::Exists($file)) {
+            [IO.File]::Copy($file, $path, $true)
+        }
+    }
+    return $settings
+}
 
 function Invoke-DevelopmentBuild {
     param([scriptblock]$StatusCallback, [scriptblock]$OutputCallback, [scriptblock]$PulseCallback)
 
     $buildRoot = Join-Path $projectRoot "build"
     New-Item -ItemType Directory -Path $buildRoot -Force | Out-Null
+    $lockPath = Join-Path $buildRoot '.windows-dev.lock'
     try {
-        $buildLock = [System.IO.File]::Open((Join-Path $buildRoot '.windows-dev.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+        # Windows PowerShell 5.1 cannot resolve the six-argument overload from strings.
+        $buildLock = [IO.FileStream]::new(
+            $lockPath, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite,
+            [IO.FileShare]::None, 4096, [IO.FileOptions]::DeleteOnClose
+        )
     }
-    catch { throw "Another build is already running. Wait for it to finish before rebuilding." }
+    catch {
+        $cause = $_.Exception.GetBaseException()
+        # Only Windows sharing and lock violations indicate contention.
+        if ($cause -is [IO.IOException] -and ($cause.HResult -band 0xffff) -in @(32, 33)) {
+            throw "Another build is already running. Wait for it to finish before rebuilding."
+        }
+        throw "Cannot open the build lock '$lockPath': $($cause.Message)"
+    }
     try {
         $stepCallbacks = @{ OutputCallback = $OutputCallback; PulseCallback = $PulseCallback }
 
         if ($StatusCallback) {
             & $StatusCallback "Checking Git LFS, Godot and GodotSteam..."
         }
+        Assert-BuildNotRunning
         Initialize-GitLfsAssets
-        Remove-LegacyArtifacts
         Initialize-LocalGodot
         $templateVersion = Initialize-ExportTemplate
 
@@ -540,37 +602,55 @@ function Invoke-DevelopmentBuild {
             & $StatusCallback "Building NorthernLab v$(Get-GameVersion)..."
         }
 
-        Assert-BuildNotRunning
         New-Item -ItemType Directory -Path $buildLogDirectory -Force | Out-Null
         $stagingDirectory = Join-Path $buildRoot (".windows-dev-" + [guid]::NewGuid().ToString("N"))
         New-Item -ItemType Directory -Path $stagingDirectory -Force | Out-Null
         $stagingExecutable = Join-Path $stagingDirectory "NorthernLab.exe"
 
         $auditUserData = $null
+        $importComplete = $false
+        $cache = Join-Path $PSScriptRoot ".local\dev-import\$templateVersion"
+        $sourceCopy = Join-Path $buildRoot (".windows-dev-src-" + [guid]::NewGuid().ToString("N"))
+        $imported = Join-Path $sourceCopy '.godot\imported'
+        $sidecars = Join-Path $imported '.nl-settings'
         try {
+            if ($StatusCallback) { & $StatusCallback "Preparing isolated sources..." }
+            Copy-DevelopmentSources -Source $projectRoot -Destination $sourceCopy -PulseCallback $PulseCallback
+            # Only reuse imported assets. Godot checks the source hashes again
+            # and always rebuilds its class index in a fresh project.
+            if ([IO.Directory]::Exists($cache)) {
+                if ([IO.File]::GetAttributes($cache) -band [IO.FileAttributes]::ReparsePoint) {
+                    throw "Unsafe import cache: $cache"
+                }
+                [void][IO.Directory]::CreateDirectory((Split-Path -Parent $imported))
+                [IO.Directory]::Move($cache, $imported)
+                if ($StatusCallback) { & $StatusCallback "Reusing Godot $templateVersion import cache..." }
+            }
+            $settings = Restore-ImportSettings $sourceCopy $sidecars
             $exportArguments = @(
                 "--headless",
                 "--path",
-                "`"$projectRoot`"",
+                "`"$sourceCopy`"",
                 "--export-debug",
-                "`"Windows Dev`"",
+                "`"Windows`"",
                 "`"$stagingExecutable`""
             )
             if ($StatusCallback) {
                 & $StatusCallback "Importing project resources and script classes..."
             }
             # Script mode reads the editor's class cache; refresh it before loading autoloads.
-            Invoke-GodotBuildStep @stepCallbacks -Name "import" -TimeoutSeconds 600 -Arguments @(
-                "--headless", "--editor", "--path", "`"$projectRoot`"", "--import"
+            Invoke-GodotBuildStep @stepCallbacks -Name "import" -TimeoutSeconds 1200 -Arguments @(
+                "--headless", "--editor", "--path", "`"$sourceCopy`"", "--import"
             )
+            $importComplete = $true
             Invoke-GodotBuildStep @stepCallbacks -Name "loading_plan" -TimeoutSeconds 120 -Arguments @(
-                "--headless", "--path", "`"$projectRoot`"", "--script", "res://tools/prepare_level_loading.gd"
+                "--headless", "--path", "`"$sourceCopy`"", "--script", "res://tools/prepare_level_loading.gd"
             )
             Invoke-GodotBuildStep @stepCallbacks -Name "identity" -TimeoutSeconds 120 -Arguments @(
-                "--headless", "--path", "`"$projectRoot`"", "--script", "res://tools/write_build_identity.gd"
+                "--headless", "--path", "`"$sourceCopy`"", "--script", "res://tools/write_build_identity.gd"
             )
             Invoke-GodotBuildStep @stepCallbacks -Name "resources" -TimeoutSeconds 120 -Arguments @(
-                "--headless", "--path", "`"$projectRoot`"", "--script", "res://tools/prepare_export_resources.gd"
+                "--headless", "--path", "`"$sourceCopy`"", "--script", "res://tools/prepare_export_resources.gd"
             )
             if ($StatusCallback) {
                 & $StatusCallback "Exporting NorthernLab v$(Get-GameVersion)..."
@@ -602,7 +682,7 @@ function Invoke-DevelopmentBuild {
 
             $revision = "unavailable"
             $gitCommand = Get-Command git.exe -ErrorAction SilentlyContinue
-            if ($gitCommand) {
+            if ($gitCommand -and (Test-Path -LiteralPath (Join-Path $projectRoot '.git'))) {
                 Invoke-GodotBuildStep -PlainArguments -Name 'git_revision' -TimeoutSeconds 30 -Executable $gitCommand.Source -Arguments @('-C', "`"$projectRoot`"", 'rev-parse', '--short', 'HEAD') -OutputCallback {}
                 $revisionOutput = Get-Content -LiteralPath (Join-Path $buildLogDirectory 'git_revision.stdout.log') -Raw -Encoding UTF8
                 if (
@@ -636,8 +716,12 @@ function Invoke-DevelopmentBuild {
             $auditEnvironment = @{
                 APPDATA = $auditUserData
                 LOCALAPPDATA = $auditUserData
-                NORTHERNLAB_EXPORT_MANIFEST = Join-Path $projectRoot "tools/.local/export_resources.json"
+                NORTHERNLAB_EXPORT_MANIFEST = Join-Path $sourceCopy "tools/.local/export_resources.json"
+                NORTHERNLAB_EXPECTED_VERSION = Get-GameVersion
+                NORTHERNLAB_EXPECTED_IDENTITY = [regex]::Match((Get-Content (Join-Path $sourceCopy 'network_build.cfg') -Raw), 'identity="([0-9a-f]{64})"').Groups[1].Value
             }
+            if (-not $auditEnvironment.NORTHERNLAB_EXPECTED_IDENTITY) { throw "Missing multiplayer build identity." }
+            Copy-Item -LiteralPath $auditEnvironment.NORTHERNLAB_EXPORT_MANIFEST -Destination (Join-Path $stagingDirectory 'export_resources.json')
             $auditEngine = Initialize-ExportAuditRuntime -BuildDirectory $stagingDirectory -RuntimeDirectory (Join-Path $buildLogDirectory 'export-runtime')
             foreach ($audit in @('export_resources_regression', 'export_new_game_regression')) {
                 if ($StatusCallback) {
@@ -656,27 +740,34 @@ function Invoke-DevelopmentBuild {
             Invoke-GodotBuildStep @stepCallbacks -Name 'export_startup' -TimeoutSeconds 60 -Environment $auditEnvironment -Executable $stagingExecutable -Arguments @(
                 '--audio-driver', 'Dummy', '--resolution', '1280x720', '--', '--startup-check'
             )
+            if ($PulseCallback) { & $PulseCallback | Out-Null }
             if ($StatusCallback) { & $StatusCallback "Publishing verified build to build/windows-dev..." }
             Publish-DevelopmentBuild $stagingDirectory
         }
         finally {
             try {
-                if ($auditUserData -and (Test-Path -LiteralPath $auditUserData)) {
-                    $auditPath = (Resolve-Path -LiteralPath $auditUserData).Path
-                    if ([IO.Path]::GetDirectoryName($auditPath) -eq [IO.Path]::GetFullPath($buildRoot) -and
-                        [IO.Path]::GetFileName($auditPath) -match '^\.audit-[a-f0-9]{32}$') {
-                        Remove-Item -LiteralPath $auditPath -Recurse -Force
-                    }
-                }
+                if ($auditUserData) { Remove-BuildStagingDirectory $auditUserData }
             }
             catch {
                 Write-Warning "Could not remove temporary audit data: $($_.Exception.Message)"
             }
+            if ($importComplete -and [IO.Directory]::Exists($imported)) {
+                try {
+                    [void][IO.Directory]::CreateDirectory((Split-Path -Parent $cache))
+                    [void][IO.Directory]::CreateDirectory($sidecars)
+                    foreach ($path in $settings.Keys) {
+                        if ([IO.File]::Exists($path)) { [IO.File]::Copy($path, $settings[$path], $true) }
+                    }
+                    [IO.Directory]::Move($imported, $cache)
+                }
+                catch { Write-Warning "Could not retain import cache: $($_.Exception.Message)" }
+            }
+            try { Remove-BuildStagingDirectory $sourceCopy }
+            catch { Write-Warning "Could not remove temporary source copy: $($_.Exception.Message)" }
             if (-not (Test-Path -LiteralPath (Join-Path $stagingDirectory 'saves'))) {
                 Remove-BuildStagingDirectory $stagingDirectory
             }
         }
-        New-LauncherShortcut
         if ($StatusCallback) {
             & $StatusCallback "Build ready: build/windows-dev"
         }
@@ -692,9 +783,6 @@ function Get-LauncherSettings {
         WindowMode = "fullscreen"
         Screen = 0
         VSync = $true
-        MasterVolume = 80.0
-        MusicVolume = 70.0
-        MouseSensitivity = 1.0
         PackageGodot = ""
     }
     if (-not (Test-Path -LiteralPath $settingsPath)) {
@@ -861,30 +949,65 @@ function Resolve-LauncherPackagePython {
     }
 }
 
-function Invoke-PlaytestPackage {
+function Invoke-ReleasePackage {
     param([string]$Target, [string]$Session)
-    if ($Target -notin @('windows', 'linux', 'macos')) { throw "Unknown package target: $Target" }
+    if ($Target -notin @('windows', 'linux-macos')) { throw "Unknown package target: $Target" }
+    $buildLogDirectory = $Session
     $godotPath = Join-Path $Session 'godot.txt'
     if (Test-Path -LiteralPath $godotPath -PathType Leaf) {
         $packageGodot = (Get-Content -LiteralPath $godotPath -Encoding UTF8 -Raw).Trim()
         if (-not (Test-Path -LiteralPath $packageGodot -PathType Leaf)) { throw 'Selected Godot executable was not found. Choose it again.' }
     }
+    elseif ($env:GODOT_RELEASE) {
+        $packageGodot = (Resolve-Path -LiteralPath $env:GODOT_RELEASE -ErrorAction Stop).Path
+    }
+    elseif ($env:GODOT_PLAYTEST) {
+        $packageGodot = (Resolve-Path -LiteralPath $env:GODOT_PLAYTEST -ErrorAction Stop).Path
+    }
     else {
-        Initialize-LocalGodot
-        $packageGodot = $localGodot
+        $packageGodot = Join-Path $PSScriptRoot '.local\godot-release\godot.exe'
+        if (-not (Test-Path -LiteralPath $packageGodot -PathType Leaf)) {
+            $packageGodot = Join-Path $PSScriptRoot '.local\godot-playtest\godot.exe'
+        }
+        if (-not (Test-Path -LiteralPath $packageGodot -PathType Leaf)) {
+            $packageGodot = Find-SteamGodot
+            if (-not $packageGodot -and (Test-Path -LiteralPath $localGodot)) { $packageGodot = $localGodot }
+            if (-not $packageGodot) { throw 'Выберите Godot 4.7 / 4.7.2 stable для упаковки.' }
+        }
+    }
+    # Avoid downloading Python when the selected Steam editor is incompatible.
+    Invoke-GodotBuildStep -Name 'release-version' -Executable $packageGodot -TimeoutSeconds 20 -PlainArguments -Arguments @('--version') -OutputCallback {}
+    $version = Get-Content -LiteralPath (Join-Path $Session 'release-version.stdout.log') -Encoding UTF8 -Raw
+    if ($version -notmatch '(?m)^4\.7(?:\.2)?\.stable(?:\.|$)') {
+        throw "Для упаковки выберите Godot 4.7 или 4.7.2 stable. Сейчас выбран $($version.Trim())."
     }
     $python = Resolve-LauncherPackagePython -Session $Session
     $scriptPath = Join-Path $PSScriptRoot 'launcher_package.py'
     $quoted = @($scriptPath, '--target', $Target, '--root', $projectRoot, '--godot', $packageGodot, '--session', $Session) | ForEach-Object { '"' + $_ + '"' }
-    Write-BuildSessionState $Session 'running' "Building $Target Playtest package..."
-    Invoke-GodotBuildStep -Name ('package-' + $Target) -TimeoutSeconds 7200 -Executable $python.Path -Arguments (@($python.Prefix) + $quoted) -PlainArguments
-    if (Test-Path -LiteralPath (Join-Path $Session 'cancel.flag')) { throw [System.OperationCanceledException]::new('Build cancelled by the launcher.') }
-    $packageFolder = Join-Path $projectRoot ('build/playtest-packages/' + $Target + '/' + (Split-Path -Leaf $Session))
+    Write-BuildSessionState $Session 'running' "Building $Target package..."
+    Invoke-GodotBuildStep -Name ('package-' + $Target) -TimeoutSeconds 7200 -Executable $python.Path -Arguments (@($python.Prefix) + $quoted) -Environment @{ PYTHONUTF8 = '1'; PYTHONIOENCODING = 'utf-8' } -PlainArguments -OutputCallback {
+        param($Text, $IsError)
+        if (-not $IsError -and $Text -match '(?m)^(Preparing an isolated copy|Importing resources|Exporting (?:Linux|macOS)|Checking (?:linux|macos) package|Building and auditing Windows installer)') {
+            Write-BuildSessionState $Session 'running' $Matches[1]
+        }
+        Write-Host -NoNewline $Text
+    }
+    $packageFolder = Join-Path $projectRoot ('build/packages/' + $Target + '/' + (Split-Path -Leaf $Session))
     if (-not (Test-Path -LiteralPath $packageFolder -PathType Container)) { throw 'Validated package folder was not published.' }
     Write-BuildSessionState $Session 'complete' "Ready. $Target package: $packageFolder"
 }
 
 if ($BuildOnly) {
+    if ($Hosted) {
+        # ProcessCapture reads both worker pipes as UTF-8, including localized .NET errors.
+        $utf8 = [Text.UTF8Encoding]::new($false)
+        $outputWriter = [IO.StreamWriter]::new([Console]::OpenStandardOutput(), $utf8)
+        $errorWriter = [IO.StreamWriter]::new([Console]::OpenStandardError(), $utf8)
+        $outputWriter.AutoFlush = $true
+        $errorWriter.AutoFlush = $true
+        [Console]::SetOut($outputWriter)
+        [Console]::SetError($errorWriter)
+    }
     try {
         $target = 'dev'
         if ($BuildSessionDirectory) {
@@ -892,26 +1015,27 @@ if ($BuildOnly) {
             if (Test-Path -LiteralPath $targetPath -PathType Leaf) { $target = (Get-Content -LiteralPath $targetPath -Raw).Trim() }
         }
         if ($target -ne 'dev') {
-            Invoke-PlaytestPackage -Target $target -Session $BuildSessionDirectory
+            Invoke-ReleasePackage -Target $target -Session $BuildSessionDirectory
             if ($Hosted) { return }
             exit 0
         }
         Invoke-DevelopmentBuild -StatusCallback {
             param($message)
             if ($BuildSessionDirectory) { Write-BuildSessionState $BuildSessionDirectory 'running' $message }
-            Write-Host $message
+            if ($Hosted) { [Console]::Out.WriteLine($message) }
+            else { Write-Host $message }
         } -PulseCallback {
             if ($BuildSessionDirectory -and (Test-Path -LiteralPath (Join-Path $BuildSessionDirectory 'cancel.flag'))) {
                 throw [System.OperationCanceledException]::new('Build cancelled by the launcher.')
             }
         } | Out-Null
-        if ($BuildSessionDirectory) { Write-BuildSessionState $BuildSessionDirectory 'complete' 'Ready. Build and shortcut updated.' }
-        Write-Output "NorthernLab build and shortcut are ready."
+        if ($BuildSessionDirectory) { Write-BuildSessionState $BuildSessionDirectory 'complete' 'Ready. Windows Dev' }
+        Write-Output "NorthernLab build is ready."
     }
     catch {
-        if ($BuildSessionDirectory) { Write-BuildSessionState $BuildSessionDirectory 'failed' $_.Exception.ToString() }
-        Write-Error $_ -ErrorAction Continue
+        if ($BuildSessionDirectory) { Write-BuildSessionState $BuildSessionDirectory 'failed' $_.Exception.Message }
         if ($Hosted) { throw }
+        Write-Error $_ -ErrorAction Continue
         exit 1
     }
     if ($Hosted) { return }
@@ -1048,20 +1172,21 @@ $xaml = @'
                     <TextBlock Text="&#x426;&#x435;&#x43B;&#x44C; &#x441;&#x431;&#x43E;&#x440;&#x43A;&#x438;" Foreground="#D5E1E7" Margin="0,12,0,2"/>
                     <ComboBox x:Name="BuildTargetBox" Height="34" SelectedIndex="0"
                               AutomationProperties.Name="Build target">
-                        <ComboBoxItem Tag="dev" Content="Windows x64 &#xB7; Dev"/>
-                        <ComboBoxItem Tag="windows" Content="Windows x64 &#xB7; Playtest (Installer + ZIP)"/>
-                        <ComboBoxItem Tag="linux" Content="Linux x86_64 &#xB7; Playtest (offline TAR.GZ)"/>
-                        <ComboBoxItem Tag="macos" Content="macOS 15+ &#xB7; Playtest (Intel + Apple Silicon ZIP)"/>
+                        <ComboBoxItem Tag="dev" Content="Windows x64"/>
+                        <ComboBoxItem Tag="linux-macos" Content="Linux + macOS · TAR.GZ и ZIP"/>
                     </ComboBox>
-                    <Button x:Name="PackageGodotButton" Content="Godot 4.7 &#xB7; Playtest..." Height="30" Margin="0,6,0,0"
-                            ToolTip="Select the Godot editor and install matching export templates for Playtest. Windows Dev is unchanged."/>
+                    <CheckBox x:Name="WindowsPackageBox" Content="Для передачи игрокам · установщик и ZIP"
+                              Foreground="#D5E1E7" Margin="0,8,0,2" IsChecked="False"/>
+                    <Button x:Name="PackageGodotButton" Content="Выбрать Godot для упаковки…" Height="30" Margin="0,6,0,0"
+                            ToolTip="Godot 4.7 или 4.7.2 stable и шаблоны той же версии. На Windows Dev выбор не влияет."/>
                     <Grid Margin="0,10,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="10"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Button x:Name="RebuildButton" Content="&#x41F;&#x415;&#x420;&#x415;&#x421;&#x41E;&#x411;&#x420;&#x410;&#x422;&#x42C;" Height="34"/>
+                        <Button x:Name="RebuildButton" Content="СОБРАТЬ" Height="34"/>
+                        <Button x:Name="CancelBuildButton" Content="ОТМЕНИТЬ" Visibility="Collapsed" Height="34" Foreground="#F5AAA2"/>
                         <Button x:Name="OpenBuildButton" Grid.Column="2" Content="&#x41F;&#x410;&#x41F;&#x41A;&#x410; BUILD" Height="34"/>
                     </Grid>
                 </StackPanel>
@@ -1086,7 +1211,7 @@ $xaml = @'
             <ProgressBar x:Name="BuildProgress" Height="3" Margin="0,6,0,6"
                          Foreground="#C35C51" Background="#263642"
                          IsIndeterminate="False" Visibility="Collapsed"/>
-            <Expander Header="Build log" Foreground="#9CB4C1" IsExpanded="True" Margin="0,6,0,0">
+            <Expander Header="Журнал сборки" Foreground="#9CB4C1" IsExpanded="False" Margin="0,6,0,0">
                 <TextBox x:Name="BuildLog" Height="110" IsReadOnly="True" IsUndoEnabled="False"
                          Background="#DD0A151D" Foreground="#D6E2E8" BorderBrush="#2D4857"
                          FontFamily="Consolas" FontSize="11" Padding="8"
@@ -1110,8 +1235,10 @@ $screenBox = $window.FindName("ScreenBox")
 $vSyncBox = $window.FindName("VSyncBox")
 $playButton = $window.FindName("PlayButton")
 $rebuildButton = $window.FindName("RebuildButton")
+$cancelBuildButton = $window.FindName("CancelBuildButton")
 $openBuildButton = $window.FindName("OpenBuildButton")
 $buildTargetBox = $window.FindName("BuildTargetBox")
+$windowsPackageBox = $window.FindName("WindowsPackageBox")
 $packageGodotButton = $window.FindName("PackageGodotButton")
 $statusText = $window.FindName("StatusText")
 $statusDot = $window.FindName("StatusDot")
@@ -1119,7 +1246,6 @@ $buildLog = $window.FindName("BuildLog")
 $buildProgress = $window.FindName("BuildProgress")
 $script:buildInProgress = $false
 $script:activeBuildTarget = 'dev'
-$script:buildCancelled = $false
 
 if (Test-Path -LiteralPath $backgroundPath) {
     $bitmap = New-Object System.Windows.Media.Imaging.BitmapImage
@@ -1194,15 +1320,44 @@ function Set-LauncherStatus {
 
 function Add-LauncherBuildOutput {
     param([string]$Text)
-    if ($buildLog.Text.Length -gt 60000) { $buildLog.Text = $buildLog.Text.Substring($buildLog.Text.Length - 40000) }
+    if ($Text.Length -gt 60000) { $Text = $Text.Substring($Text.Length - 60000) }
+    if ($buildLog.Text.Length + $Text.Length -gt 80000) {
+        $buildLog.Text = $buildLog.Text.Substring([Math]::Max(0, $buildLog.Text.Length - 20000))
+    }
     $buildLog.AppendText([regex]::Replace($Text, '\x1B\[[0-?]*[ -/]*[@-~]', ''))
     $buildLog.ScrollToEnd()
+}
+
+function Set-BuildControls([bool]$Busy) {
+    $buildTargetBox.IsEnabled = -not $Busy
+    $windowsPackageBox.IsEnabled = -not $Busy
+    $packageGodotButton.IsEnabled = -not $Busy
+    $playButton.IsEnabled = -not $Busy -and (Test-Path -LiteralPath $outputExecutable -PathType Leaf)
+    $rebuildButton.IsEnabled = -not $Busy
+    $rebuildButton.Visibility = if ($Busy) { 'Collapsed' } else { 'Visible' }
+    $cancelBuildButton.Visibility = if ($Busy) { 'Visible' } else { 'Collapsed' }
+    $cancelBuildButton.IsEnabled = $Busy
+    $buildProgress.Visibility = $cancelBuildButton.Visibility
+    $buildProgress.IsIndeterminate = $Busy
+}
+
+function Stop-LauncherBuild {
+    if (-not $script:buildInProgress -or -not $cancelBuildButton.IsEnabled) { return }
+    [IO.File]::WriteAllText((Join-Path $script:buildSession 'cancel.flag'), 'cancel')
+    $cancelBuildButton.IsEnabled = $false
+    Set-LauncherStatus 'Останавливаю сборку…'
 }
 
 function Update-LauncherBuild {
     if (-not $script:buildInProgress -or $null -eq $script:buildWorker) { return }
     try {
-        foreach ($chunk in $script:buildWorker.Drain()) { Add-LauncherBuildOutput $chunk.Text }
+        # Engine output from both streams is relayed via Write-Host. The worker's
+        # own stderr contains the PowerShell exception, saved in worker.stderr.log.
+        $batch = [Text.StringBuilder]::new()
+        foreach ($chunk in $script:buildWorker.Drain()) {
+            if (-not $chunk.IsError) { [void]$batch.Append($chunk.Text) }
+        }
+        if ($batch.Length) { Add-LauncherBuildOutput $batch.ToString() }
         $statePath = Join-Path $script:buildSession 'state.json'
         $state = $null
         if (Test-Path -LiteralPath $statePath) {
@@ -1210,7 +1365,7 @@ function Update-LauncherBuild {
             $stateReader = [IO.StreamReader]::new($stateFile, [Text.Encoding]::UTF8)
             try { $state = $stateReader.ReadToEnd() | ConvertFrom-Json }
             finally { $stateReader.Dispose() }
-            if (-not $script:closeAfterBuild) { Set-LauncherStatus $state.message }
+            if ($cancelBuildButton.IsEnabled -and $statusText.Text -ne $state.message) { Set-LauncherStatus $state.message }
         }
         $script:buildWorker.CheckOutput()
         if (-not $script:buildWorker.HasExited -or -not $script:buildWorker.OutputFinished) { return }
@@ -1219,24 +1374,24 @@ function Update-LauncherBuild {
         $script:buildWorker = $null
         $script:buildTimer.Stop()
         $script:buildInProgress = $false
-        $buildProgress.IsIndeterminate = $false
-        $buildProgress.Visibility = 'Collapsed'
-        $rebuildButton.IsEnabled = $true
-        $buildTargetBox.IsEnabled = $true
-        $packageGodotButton.IsEnabled = $true
-        $packageFolder = Join-Path $projectRoot ('build/playtest-packages/' + $script:activeBuildTarget + '/' + (Split-Path -Leaf $script:buildSession))
+        Set-BuildControls $false
+        $packageFolder = Join-Path $projectRoot ('build/packages/' + $script:activeBuildTarget + '/' + (Split-Path -Leaf $script:buildSession))
         $resultExists = if ($script:activeBuildTarget -eq 'dev') { Test-Path -LiteralPath $outputExecutable -PathType Leaf }
                         else { Test-Path -LiteralPath $packageFolder -PathType Container }
         if ($exitCode -eq 0 -and $state -and $state.state -eq 'complete' -and $resultExists) {
             Set-LauncherStatus $state.message '#55C58A'
-            $playButton.IsEnabled = Test-Path -LiteralPath $outputExecutable -PathType Leaf
+        }
+        elseif (Test-Path -LiteralPath (Join-Path $script:buildSession 'cancel.flag')) {
+            Set-LauncherStatus 'Сборка отменена. Предыдущая версия сохранена.'
         }
         else {
             $message = if ($state -and $state.state -eq 'failed') { $state.message } else {
                 "Build worker stopped unexpectedly (code $exitCode). Logs: $script:buildSession"
             }
             Add-LauncherBuildOutput "`r`n$message`r`n"
-            $playButton.IsEnabled = Test-Path -LiteralPath $outputExecutable -PathType Leaf
+            if ($state -and $state.state -eq 'failed') {
+                Add-LauncherBuildOutput "Logs: $script:buildSession`r`n"
+            }
             $reason = ($message -split '\r?\n', 2)[0]
             Set-LauncherStatus "Build error: $reason" '#E45D53'
         }
@@ -1257,7 +1412,7 @@ function Update-LauncherBuild {
 function Invoke-LauncherBuild {
     param([string]$Target = 'dev')
     if ($script:buildInProgress) { return }
-    if ($Target -notin @('dev', 'windows', 'linux', 'macos')) { return }
+    if ($Target -notin @('dev', 'windows', 'linux-macos')) { return }
     $script:activeBuildTarget = $Target
     $script:closeAfterBuild = $false
     $buildLog.Clear()
@@ -1275,21 +1430,14 @@ function Invoke-LauncherBuild {
         $script:buildWorker = [NorthernLab.Launcher.ProcessCapture]::new($hostExecutable, $workerArguments, $projectRoot, @{})
         $script:buildWorker.Start((Join-Path $script:buildSession 'worker.stdout.log'), (Join-Path $script:buildSession 'worker.stderr.log'))
         $script:buildInProgress = $true
-        $rebuildButton.IsEnabled = $false
-        $buildTargetBox.IsEnabled = $false
-        $packageGodotButton.IsEnabled = $false
-        $buildProgress.Visibility = 'Visible'
-        $buildProgress.IsIndeterminate = $true
+        Set-BuildControls $true
         Set-LauncherStatus 'Starting build...'
         $script:buildTimer.Start()
     }
     catch {
         if ($script:buildWorker) { $script:buildWorker.Dispose(); $script:buildWorker = $null }
         $script:buildInProgress = $false
-        $rebuildButton.IsEnabled = $true
-        $buildTargetBox.IsEnabled = $true
-        $packageGodotButton.IsEnabled = $true
-        $playButton.IsEnabled = Test-Path -LiteralPath $outputExecutable -PathType Leaf
+        Set-BuildControls $false
         Set-LauncherStatus "Build error: $($_.Exception.Message)" '#E45D53'
         Add-LauncherBuildOutput $_.Exception.ToString()
     }
@@ -1306,14 +1454,32 @@ $window.Add_Closing({
     if ($script:buildInProgress) {
         $eventArgs.Cancel = $true
         $script:closeAfterBuild = $true
-        [IO.File]::WriteAllText((Join-Path $script:buildSession 'cancel.flag'), 'cancel')
-        Set-LauncherStatus 'Stopping build safely...'
+        Stop-LauncherBuild
     }
 })
 
-$window.Add_ContentRendered({
-    Invoke-LauncherBuild
-})
+$cancelBuildButton.Add_Click({ Stop-LauncherBuild })
+function Get-BuildTarget {
+    if ($buildTargetBox.SelectedItem.Tag -eq 'dev' -and $windowsPackageBox.IsChecked) { return 'windows' }
+    return [string]$buildTargetBox.SelectedItem.Tag
+}
+function Update-BuildTarget {
+    $target = Get-BuildTarget
+    $windowsPackageBox.Visibility = if ($target -eq 'linux-macos') { 'Collapsed' } else { 'Visible' }
+    $packageGodotButton.Visibility = if ($target -eq 'dev') { 'Collapsed' } else { 'Visible' }
+    $rebuildButton.Content = if ($target -eq 'dev' -and $playButton.IsEnabled) { 'ПЕРЕСОБРАТЬ' } else { 'СОБРАТЬ' }
+    $hint = switch ($target) {
+        'dev' { if ($playButton.IsEnabled) { 'Локальная версия Windows готова к запуску.' } else { 'Соберите игру для запуска на этом ПК.' } }
+        'linux-macos' { 'Один импорт для двух архивов. Linux x86_64 и macOS 15+ (Intel и Apple Silicon).' }
+        'windows' { 'Windows x64 · установщик и ZIP. Требуется Inno Setup 7.' }
+    }
+    Set-LauncherStatus $hint
+}
+Set-BuildControls $false
+Update-BuildTarget
+$buildTargetBox.Add_SelectionChanged({ Update-BuildTarget })
+$windowsPackageBox.Add_Checked({ Update-BuildTarget })
+$windowsPackageBox.Add_Unchecked({ Update-BuildTarget })
 
 $playButton.Add_Click({
     try {
@@ -1328,31 +1494,32 @@ $playButton.Add_Click({
 
 $packageGodotButton.Add_Click({
     $dialog = [Microsoft.Win32.OpenFileDialog]::new()
-    $dialog.Title = 'Godot 4.7 / 4.7.2 stable for Playtest'
+    $dialog.Title = 'Godot 4.7 / 4.7.2 stable для упаковки'
     $dialog.Filter = 'Godot executable (*.exe)|*.exe'
     $dialog.CheckFileExists = $true
     if ($dialog.ShowDialog($window)) {
         $script:launcherSettings.PackageGodot = $dialog.FileName
         Save-LauncherSettings $script:launcherSettings
         $packageGodotButton.ToolTip = $dialog.FileName
-        Set-LauncherStatus ('Playtest Godot: ' + [IO.Path]::GetFileName($dialog.FileName))
+        Set-LauncherStatus ('Godot: ' + [IO.Path]::GetFileName($dialog.FileName))
     }
 })
 
 $rebuildButton.Add_Click({
-    Invoke-LauncherBuild -Target ([string]$buildTargetBox.SelectedItem.Tag)
+    Invoke-LauncherBuild -Target (Get-BuildTarget)
 })
 
 $openBuildButton.Add_Click({
-    $target = [string]$buildTargetBox.SelectedItem.Tag
+    $target = Get-BuildTarget
     $folder = $outputDirectory
     if ($target -ne 'dev') {
-        $folder = Join-Path $projectRoot ('build/playtest-packages/' + $target)
+        $folder = Join-Path $projectRoot ('build/packages/' + $target)
         $latest = Get-ChildItem -LiteralPath $folder -Directory -ErrorAction SilentlyContinue |
             Where-Object { $_.Name -notlike '*.pending' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        if ($latest) { $folder = $latest.FullName }
+        if (-not $latest) { Set-LauncherStatus 'Для этой цели пока нет готовых пакетов.'; return }
+        $folder = $latest.FullName
     }
-    New-Item -ItemType Directory -Path $folder -Force | Out-Null
+    if (-not (Test-Path -LiteralPath $folder -PathType Container)) { Set-LauncherStatus 'Сначала соберите Windows Dev.'; return }
     Start-Process explorer.exe -ArgumentList @("`"$folder`"")
 })
 

@@ -95,7 +95,8 @@ func apply(data: Dictionary) -> void:
 	var viewport := get_viewport()
 	viewport.scaling_3d_scale = clampf(float(values.Scale) / 100.0, 0.5, 1.0)
 	viewport.msaa_3d = clampi(int(values.MSAA), 0, 3) as Viewport.MSAA
-	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if values.FXAA else Viewport.SCREEN_SPACE_AA_DISABLED
+	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if values.FXAA else Viewport.SCREEN_SPACE_AA_DISABLED
 	viewport.mesh_lod_threshold = float(values.LOD)
 	_update_shadow_atlas()
 	_update_render_budgets()

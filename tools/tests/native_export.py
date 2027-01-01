@@ -21,6 +21,13 @@ def verify_log(text, markers):
             raise RuntimeError(f"Missing test result: {marker}")
 
 
+def setting(path, key):
+    match = re.search(r'^' + re.escape(key) + r'="([^"]+)"$', path.read_text(encoding="utf-8"), re.M)
+    if not match:
+        raise RuntimeError(f"Missing {key} in {path.name}")
+    return match[1]
+
+
 def unpack(package, root, env):
     if platform.system() == "Linux":
         if not hasattr(tarfile, "data_filter"):
@@ -49,7 +56,9 @@ def audit(package, editor, work):
         root = Path(name)
         env = dict(os.environ, HOME=name, XDG_CONFIG_HOME=str(root / "config"),
                    XDG_DATA_HOME=str(root / "data"), XDG_CACHE_HOME=str(root / "cache"),
-                   NORTHERNLAB_EXPORT_MANIFEST=str(work / "tools/.local/export_resources.json"))
+                   NORTHERNLAB_EXPORT_MANIFEST=str(work / "tools/.local/export_resources.json"),
+                   NORTHERNLAB_EXPECTED_IDENTITY=setting(work / "network_build.cfg", "identity"),
+                   NORTHERNLAB_EXPECTED_VERSION=setting(work / "project.godot", "config/version"))
         exe, pack = unpack(package, root, env)
         graphics = ["--windowed", "--resolution", "1280x720", "--audio-driver", "Dummy",
                     "--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3"]

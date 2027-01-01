@@ -4,6 +4,10 @@ var checks := 0
 var failures := 0
 var output := "res://tools/.local/lighting-independent-2026-11-11/"
 func _initialize():
+	if DisplayServer.get_name() == "headless":
+		printerr("This test requires a window and a GPU. Run without --headless.")
+		quit(2)
+		return
 	var prefix := "user://graphics_parameters_%d" % OS.get_process_id()
 	ProjectSettings.set_setting("northern_lab/testing/settings_path",prefix+".json")
 	ProjectSettings.set_setting("northern_lab/testing/controls_path",prefix+".cfg")
@@ -61,7 +65,8 @@ func run():
 		var selected:Dictionary=quality.PRESETS[index]
 		check(quality.preset_index(quality.values)==index and quality.values.FPS==144 and quality.values.Gamma==110 and quality.values.MotionBlur and quality.values.MotionBlurStrength==55,"preset %d preserves calibration, frame cap and deliberate blur choices"%index)
 		menu.force_close_menu();await settle()
-		check(is_equal_approx(root.scaling_3d_scale,float(selected.Scale)/100.0) and root.msaa_3d==int(selected.MSAA) and root.screen_space_aa==(Viewport.SCREEN_SPACE_AA_FXAA if selected.FXAA else Viewport.SCREEN_SPACE_AA_DISABLED),"preset %d changes actual render resolution and anti-aliasing"%index)
+		var fxaa := bool(selected.FXAA) and RenderingServer.get_current_rendering_method() != "gl_compatibility"
+		check(is_equal_approx(root.scaling_3d_scale,float(selected.Scale)/100.0) and root.msaa_3d==int(selected.MSAA) and root.screen_space_aa==(Viewport.SCREEN_SPACE_AA_FXAA if fxaa else Viewport.SCREEN_SPACE_AA_DISABLED),"preset %d changes actual render resolution and anti-aliasing"%index)
 		check(root.positional_shadow_atlas_size==[2048, 4096, 8192][index - 1] and is_equal_approx(lighting.quality_shadow_distance,float(selected.ShadowDistance)),"preset %d changes real shadow budgets"%index)
 		check(is_equal_approx(root.mesh_lod_threshold,float(selected.LOD)) and tracks!=null and tracks.max_marks==int(selected.TrackCount) and is_equal_approx(decal.distance_fade_begin,float(selected.DecalDistance)*.75),"preset %d updates LOD, snow capacity and existing decals"%index)
 		check(camera.environment.ssao_enabled == (authored_environment.ssao_enabled and int(selected.AOQuality) > 0) and camera.environment.glow_enabled == authored_environment.glow_enabled and not camera.environment.sdfgi_enabled,"preset %d retains authored lighting and real effects"%index)
