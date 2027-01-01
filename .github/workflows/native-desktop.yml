@@ -1,0 +1,23 @@
+name: Check native build environments
+on:
+  push:
+    branches: [qa/native-desktop-20270101]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - name: Confirm runner architecture and release availability
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          uname -sm
+          df -h .
+          git lfs version
+          gh api repos/godotengine/godot-builds/releases/tags/4.7-stable --jq '.assets[].name' | grep -E 'templates.tpz|linux.x86_64.zip|macos.universal.zip'
