@@ -11,7 +11,7 @@ class NativeExportTests(unittest.TestCase):
         log = "PASS calibration\nPASS menu\nPASS rendered menu on Linux\n"
         verify_log(log, markers)
         for invalid in [log.split("PASS rendered")[0], log + "ERROR: missing file",
-                        log + "SCRIPT ERROR: load failed", log + "FAIL missing font"]:
+                        log + "SCRIPT ERROR: load failed", log + "SHADER ERROR: unavailable", log + "FAIL missing font"]:
             with self.assertRaises(RuntimeError):
                 verify_log(invalid, markers)
 

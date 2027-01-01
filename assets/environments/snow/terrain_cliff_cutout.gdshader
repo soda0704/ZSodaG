@@ -2,6 +2,13 @@
 // Regenerate from Terrain3D when upgrading the addon; preserve the three cutout additions.
 shader_type spatial;
 
+// Keep the Terrain3D compatibility path when regenerating this override.
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+    #define fma(a, b, c) ((a) * (b) + (c))
+    #define dFdxCoarse(a) dFdx(a)
+    #define dFdyCoarse(a) dFdy(a)
+#endif
+
 #include "res://assets/shaders/arctic_cloud_light.gdshaderinc"
 uniform sampler2DArray snow_deformation : filter_linear, repeat_disable;
 uniform sampler2D interactive_snow_depth : filter_linear, repeat_disable;

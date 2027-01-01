@@ -13,7 +13,7 @@ import tempfile
 
 
 def verify_log(text, markers):
-    problems = re.findall(r"^(?:SCRIPT ERROR:|ERROR:|FAIL |Unicode parsing error).*", text, re.M)
+    problems = re.findall(r"^(?:SCRIPT ERROR:|SHADER ERROR:|ERROR:|FAIL |Unicode parsing error).*", text, re.M)
     if problems:
         raise RuntimeError("\n".join(problems[:8]))
     for marker in markers:

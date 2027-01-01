@@ -137,6 +137,10 @@ func _finish_quit() -> void:
 
 func _run_startup_check() -> void:
 	var tree := get_tree()
+	if "--check-menu" in OS.get_cmdline_user_args() and DisplayServer.get_name() == "headless":
+		push_error("Menu frame check requires a display")
+		tree.quit(1)
+		return
 	await tree.process_frame
 	await tree.create_timer(0.4, true).timeout
 	var scene := tree.current_scene

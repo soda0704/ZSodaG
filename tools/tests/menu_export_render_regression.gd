@@ -160,6 +160,9 @@ func run() -> void:
 	await wait_ui()
 	var player = get_first_node_in_group("local_player")
 	check(player != null and player.is_gameplay_view_active(), "gameplay starts with its reticle visible")
+	var mist := current_scene.find_child("ValleyGroundMist", true, false) as FogVolume
+	var forward_plus := RenderingServer.get_current_rendering_method() == "forward_plus"
+	check(mist != null and (mist.material is ShaderMaterial if forward_plus else not mist.visible), "ground mist matches renderer support")
 	menu.open_menu(0)
 	check(not player.is_gameplay_view_active(), "opening ESC immediately hides the gameplay reticle")
 	await wait_ui()
