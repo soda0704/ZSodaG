@@ -94,9 +94,7 @@ func apply(data: Dictionary) -> void:
 	apply_display_output()
 	var viewport := get_viewport()
 	viewport.scaling_3d_scale = clampf(float(values.Scale) / 100.0, 0.5, 1.0)
-	viewport.msaa_3d = clampi(int(values.MSAA), 0, 3) as Viewport.MSAA
-	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
-		viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if values.FXAA else Viewport.SCREEN_SPACE_AA_DISABLED
+	_apply_antialiasing(viewport)
 	viewport.mesh_lod_threshold = float(values.LOD)
 	_update_shadow_atlas()
 	_update_render_budgets()
@@ -106,8 +104,15 @@ func apply(data: Dictionary) -> void:
 func apply_display_output() -> void:
 	if values.is_empty() or DisplayServer.get_name() == "headless": return
 	# Re-evaluate support after changing monitors even when graphics are identical.
-	DisplayServer.window_request_hdr_output(bool(values.HDR) and DisplayServer.window_is_hdr_output_supported())
-	DisplayServer.window_set_hdr_output_reference_luminance(float(values.HDRWhite))
+	var supported := DisplayServer.window_is_hdr_output_supported()
+	DisplayServer.window_request_hdr_output(bool(values.HDR) and supported)
+	if supported:
+		DisplayServer.window_set_hdr_output_reference_luminance(float(values.HDRWhite))
+
+func _apply_antialiasing(viewport: Viewport) -> void:
+	viewport.msaa_3d = clampi(int(values.MSAA), 0, 3) as Viewport.MSAA
+	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if values.FXAA else Viewport.SCREEN_SPACE_AA_DISABLED
 
 func _update_shadow_atlas() -> void:
 	get_viewport().positional_shadow_atlas_size = [2048, 4096, 8192][clampi(int(values.ShadowQuality), 1, 3) - 1]
@@ -153,8 +158,7 @@ func apply_node(node: Node) -> void:
 	if node.get_viewport() != null and node.get_viewport().has_meta("ui_presentation"):
 		return
 	if node is SubViewport and node.name == &"ViewmodelViewport":
-		node.msaa_3d = clampi(int(values.MSAA), 0, 3) as Viewport.MSAA
-		node.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if values.FXAA else Viewport.SCREEN_SPACE_AA_DISABLED
+		_apply_antialiasing(node)
 	# Terrain3D's 2x2 mouse-picking camera and other utility viewports must retain
 	# their own unshaded environment; screen-space effects break their data pass.
 	if node.get_viewport() != get_viewport(): return

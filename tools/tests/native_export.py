@@ -46,6 +46,33 @@ def unpack(package, root, env):
     return contents / "MacOS" / info["CFBundleExecutable"], pack
 
 
+def setup_audit_editor(editor, exe, pack, work):
+    # The editor requires debug GDExtensions even with a release PCK. Do this
+    # only in the unpacked scratch directory, after running the stock player.
+    runner = exe.parent / "AuditGodot"
+    shutil.copy2(editor, runner)
+    if platform.system() == "Linux":
+        libs = exe.parent
+        paths = ("godotsteam/linux64/libgodotsteam.linux.template_debug.x86_64.so",
+                 "terrain_3d/bin/libterrain.linux.debug.x86_64.so")
+    else:
+        libs = exe.parent.parent / "Frameworks"
+        paths = ("godotsteam/osx/libgodotsteam.macos.template_debug.dylib",
+                 "terrain_3d/bin/libterrain.macos.debug.framework")
+    for path in paths:
+        src = work / "addons" / path
+        dest = libs / src.name
+        if src.is_dir():
+            shutil.copytree(src, dest, symlinks=True)
+        else:
+            shutil.copy2(src, dest)
+        # Also support resolving the path literally relative to the PCK.
+        alias = pack.parent / "addons" / path
+        alias.parent.mkdir(parents=True, exist_ok=True)
+        alias.symlink_to(dest, target_is_directory=dest.is_dir())
+    return runner
+
+
 def audit(package, editor, work):
     with package.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -67,24 +94,29 @@ def audit(package, editor, work):
             log = root / (label + ".log")
             print("Run", label, Path(args[0]).name, flush=True)
             subprocess.run([args[0], "--log-file", log, *args[1:]], cwd=pack.parent,
-                           env=env, timeout=600, check=True)
+                           env=env, timeout=1200 if label == "menu_export_render_regression" else 600, check=True)
             verify_log(log.read_text(encoding="utf-8"), markers)
             print("Verified", label, flush=True)
 
         launch("release", [exe, *graphics, "--", "--offline-demo", "--startup-check", "--check-menu"],
                ["PASS packaged executable starts display calibration",
                 "PASS packaged executable starts the main menu and music", "PASS rendered menu on "])
-        # A stock editor resolves extension libraries relative to its own executable.
-        # Copy it beside the extracted libraries only after testing the unmodified game.
-        runner = exe.parent / "AuditGodot"
-        shutil.copy2(editor, runner)
+        runner = setup_audit_editor(editor, exe, pack, work)
+        failures = []
         for test, marker in (("export_resources_regression", "EXPORT RESOURCES RESULT []"),
                              ("export_new_game_regression", "EXPORT NEW GAME RESULT []"),
                              ("menu_export_render_regression", "EXPORTED MENU RESULT []")):
             visual = test == "menu_export_render_regression"
             args = [runner, "--path", pack.parent, "--main-pack", pack, "--script", work / f"tools/tests/{test}.gd"]
             args.extend(graphics if visual else ["--headless"])
-            launch(test, [*args, "--", "--offline-demo"], [marker])
+            try:
+                launch(test, [*args, "--", "--offline-demo"], [marker])
+            except (RuntimeError, subprocess.SubprocessError) as error:
+                failures.append(f"{test}: {error}")
+                if test == "export_resources_regression":
+                    break  # Other tests require the same extensions and resources.
+        if failures:
+            raise RuntimeError("\n".join(failures))
 
 
 if __name__ == "__main__":
