@@ -46,31 +46,29 @@ def unpack(package, root, env):
     return contents / "MacOS" / info["CFBundleExecutable"], pack
 
 
-def setup_audit_editor(editor, exe, pack, work):
-    # The editor requires debug GDExtensions even with a release PCK. Do this
-    # only in the unpacked scratch directory, after running the stock player.
-    runner = exe.parent / "AuditGodot"
-    shutil.copy2(editor, runner)
+def setup_audit_editor(editor, root, work):
+    # Keep both app bundles intact. The editor loads debug extensions even
+    # with a release PCK, so only expose those libraries beside the audit.
+    directory = root / "audit"
+    directory.mkdir()
     if platform.system() == "Linux":
-        libs = exe.parent
+        runner = directory / "AuditGodot"
+        shutil.copy2(editor, runner)
         paths = ("godotsteam/linux64/libgodotsteam.linux.template_debug.x86_64.so",
+                 "godotsteam/linux64/libsteam_api.so",
                  "terrain_3d/bin/libterrain.linux.debug.x86_64.so")
     else:
-        libs = exe.parent.parent / "Frameworks"
+        runner = editor
         paths = ("godotsteam/osx/libgodotsteam.macos.template_debug.dylib",
+                 "godotsteam/osx/libsteam_api.dylib",
                  "terrain_3d/bin/libterrain.macos.debug.framework")
     for path in paths:
         src = work / "addons" / path
-        dest = libs / src.name
-        if src.is_dir():
-            shutil.copytree(src, dest, symlinks=True)
-        else:
-            shutil.copy2(src, dest)
-        # Also support resolving the path literally relative to the PCK.
-        alias = pack.parent / "addons" / path
+        alias = directory / "addons" / path
         alias.parent.mkdir(parents=True, exist_ok=True)
-        alias.symlink_to(dest, target_is_directory=dest.is_dir())
-    return runner
+        alias.symlink_to(src, target_is_directory=src.is_dir())
+        (directory / src.name).symlink_to(src, target_is_directory=src.is_dir())
+    return runner, directory
 
 
 def audit(package, editor, work):
@@ -90,10 +88,10 @@ def audit(package, editor, work):
         graphics = ["--windowed", "--resolution", "1280x720", "--audio-driver", "Dummy",
                     "--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3"]
 
-        def launch(label, args, markers):
+        def launch(label, args, markers, cwd=pack.parent):
             log = root / (label + ".log")
             print("Run", label, Path(args[0]).name, flush=True)
-            subprocess.run([args[0], "--log-file", log, *args[1:]], cwd=pack.parent,
+            subprocess.run([args[0], "--log-file", log, *args[1:]], cwd=cwd,
                            env=env, timeout=1200 if label == "menu_export_render_regression" else 600, check=True)
             verify_log(log.read_text(encoding="utf-8"), markers)
             print("Verified", label, flush=True)
@@ -101,16 +99,18 @@ def audit(package, editor, work):
         launch("release", [exe, *graphics, "--", "--offline-demo", "--startup-check", "--check-menu"],
                ["PASS packaged executable starts display calibration",
                 "PASS packaged executable starts the main menu and music", "PASS rendered menu on "])
-        runner = setup_audit_editor(editor, exe, pack, work)
+        runner, directory = setup_audit_editor(editor, root, work)
+        if platform.system() == "Linux":
+            env["LD_LIBRARY_PATH"] = str(directory)
         failures = []
         for test, marker in (("export_resources_regression", "EXPORT RESOURCES RESULT []"),
                              ("export_new_game_regression", "EXPORT NEW GAME RESULT []"),
                              ("menu_export_render_regression", "EXPORTED MENU RESULT []")):
             visual = test == "menu_export_render_regression"
-            args = [runner, "--path", pack.parent, "--main-pack", pack, "--script", work / f"tools/tests/{test}.gd"]
+            args = [runner, "--path", directory, "--main-pack", pack, "--script", work / f"tools/tests/{test}.gd"]
             args.extend(graphics if visual else ["--headless"])
             try:
-                launch(test, [*args, "--", "--offline-demo"], [marker])
+                launch(test, [*args, "--", "--offline-demo"], [marker], directory)
             except (RuntimeError, subprocess.SubprocessError) as error:
                 failures.append(f"{test}: {error}")
                 if test == "export_resources_regression":
