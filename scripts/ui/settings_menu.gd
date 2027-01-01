@@ -283,7 +283,6 @@ func _row(text: String, key: String = "") -> HBoxContainer:
 	row.add_child(label)
 	rows.add_child(row)
 	var hint: String = QUALITY_HINTS.get(key, "Изменения вступят в силу после применения.")
-	row.tooltip_text = hint
 	row.mouse_entered.connect(func():
 		description.text = text + " · " + hint
 	)

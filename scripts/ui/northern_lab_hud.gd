@@ -2,6 +2,7 @@ extends Control
 ## Presentation only: inventory, authority, damage, input and saves stay with their owners.
 ## Coordinates follow the supplied 2560×1440 manifest; wide screens keep edge anchors.
 
+const BADGE_METRICS = preload("res://scripts/ui/hud_badge_metrics.gd")
 const WHITE := Color("efefe8")
 const AMBER := Color("e2ad4d")
 const TEAL := Color("84d8db")
@@ -31,9 +32,11 @@ var _font: Font = BODY_FONT
 const TEXT_SHADOW := Color(0.013, 0.02, 0.026, 0.58)
 
 var _frame_style := StyleBoxFlat.new()
-var _bloom := BLOOM.new()
-var _reticle := Control.new()
-var _badge_metrics_cache: Dictionary = {}
+# Detached scene previews never enter the tree. Allocate nodes only
+# when the HUD can take ownership of them in _ready().
+@onready var _bloom := BLOOM.new()
+@onready var _reticle := Control.new()
+var _badge_metrics := BADGE_METRICS.new(_font)
 var _elapsed := 0.0
 var _recording_elapsed := 0.0
 var _canvas_size := Vector2(2560, 1440)
@@ -529,39 +532,12 @@ func _wrapped(value: String, at: Vector2, font_size: int, width: float, color: C
 	return _font.get_multiline_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, width, font_size).y
 
 func _badge_extent(value: String, font_size: int = 22) -> Vector2:
-	return _badge_metrics(value, font_size).extent
-
-func _badge_metrics(value: String, font_size: int) -> Dictionary:
-	var cache_key := "%d/%s" % [font_size, value]
-	if _badge_metrics_cache.has(cache_key): return _badge_metrics_cache[cache_key]
-	var line := TextLine.new()
-	line.add_string(value, _font, font_size)
-	var server := TextServerManager.get_primary_interface()
-	var bounds := Rect2()
-	var has_ink := false
-	var advance := 0.0
-	# Center the visible glyphs, including font bearings and controller fallback fonts.
-	for glyph in server.shaped_text_get_glyphs(line.get_rid()):
-		for repeat_index in int(glyph.repeat):
-			if glyph.font_rid.is_valid():
-				var glyph_size := server.font_get_glyph_size(glyph.font_rid, Vector2i(glyph.font_size, 0), glyph.index)
-				var glyph_offset := server.font_get_glyph_offset(glyph.font_rid, Vector2i(glyph.font_size, 0), glyph.index)
-				if glyph_size.x > 0.0 and glyph_size.y > 0.0:
-					var ink := Rect2(Vector2(advance, 0) + glyph.offset + glyph_offset, glyph_size)
-					bounds = bounds.merge(ink) if has_ink else ink
-					has_ink = true
-			advance += float(glyph.advance)
-	if not has_ink:
-		bounds = Rect2(Vector2(0, -line.get_line_ascent()), line.get_size())
-	var extent := Vector2(maxf(24, maxf(line.get_size().x, bounds.size.x) + 12), maxf(font_size + 10, bounds.size.y + 10))
-	var result := {"extent": extent, "baseline": extent * 0.5 - bounds.get_center()}
-	_badge_metrics_cache[cache_key] = result
-	return result
+	return _badge_metrics.measure(value, font_size).extent
 
 func _badge(value: String, at: Vector2, font_size: int = 22) -> float:
 	var extent := _badge_extent(value, font_size)
 	_panel(Rect2(at, extent), Color(0.025, 0.04, 0.045, 0.25), Color(WHITE, 0.32), 3)
-	_text(value, at + _badge_metrics(value, font_size).baseline, font_size)
+	_text(value, at + _badge_metrics.measure(value, font_size).baseline, font_size)
 	return extent.x
 
 func _fit_lines(value: String, width: float, font_size: int, max_lines: int) -> String:

@@ -6,7 +6,7 @@ var chunks: Dictionary = {}
 var signatures: Dictionary = {}
 var failed := false
 const PLAN_PATH := "res://assets/config/level_loading_plan.res"
-const SCHEMA := 6
+const SCHEMA := 8
 
 
 func allowed(path: String) -> bool:
@@ -161,19 +161,21 @@ static func signature(scene: PackedScene, selected: PackedStringArray) -> String
 			continue
 		var row: Array = [
 			node_path,
-			state.get_node_type(i),
+			state.get_node_type(i) if child == null else &"",
 			str(state.get_node_owner_path(i)).trim_prefix("./"),
 			sibling_index,
 			state.get_node_groups(i),
 			"" if child == null else child.resource_path
 		]
+		# Export reorders serialized properties and omits the redundant type
+		# on scene instances. Preserve names, values and all sibling indices.
+		var properties := {}
 		for j in state.get_node_property_count(i):
-			row.append(
-				[
-					state.get_node_property_name(i, j),
-					stable_value(state.get_node_property_value(i, j), resources)
-				]
-			)
+			properties[str(state.get_node_property_name(i, j))] = stable_value(state.get_node_property_value(i, j), resources)
+		var keys := properties.keys()
+		keys.sort()
+		for key in keys:
+			row.append([key, properties[key]])
 		nodes[node_path] = row
 	# Export may interleave parent/descendant rows differently. Their global
 	# declaration order is irrelevant, but actual sibling order must be guarded.

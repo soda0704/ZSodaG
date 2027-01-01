@@ -1,6 +1,8 @@
 class_name BaseGameplayController
 extends Node
 
+const OBJECTIVE = preload("res://scripts/gameplay/base/expedition_objective.gd")
+
 signal snapshot_changed(snapshot: Dictionary)
 signal clicker_changed()
 signal phase_changed(phase: int)
@@ -100,6 +102,8 @@ var plant_last_watered_day: int = 0
 var has_authoritative_snapshot := false
 var applying_initial_snapshot := false
 var progress_persistence_enabled := true
+var starting_new_expedition := false
+var requested_morning := ""
 var _owns_saved_progress := false
 
 
@@ -128,8 +132,8 @@ func _ready() -> void:
 		[],
 		[]
 	)
-	if multiplayer.is_server():
-		var saved_snapshot := load_saved_snapshot()
+	if multiplayer.is_server() and not starting_new_expedition:
+		var saved_snapshot := load_saved_snapshot(requested_morning)
 		if not saved_snapshot.is_empty():
 			initial_snapshot = saved_snapshot
 	if multiplayer.is_server() and not initial_snapshot.maintenance.has("journal_campaign_id"):
@@ -258,60 +262,7 @@ func are_cave_hives_destroyed() -> bool:
 
 
 func get_expedition_objective() -> Dictionary:
-	var tasks: Array[Dictionary] = []
-	var title := ""
-	var note := ""
-	var description := ""
-	if day_index == CONTAINMENT_DAY_INDEX:
-		var entered := bool(containment.get("level3", false))
-		var cleared := bool(containment.get("fault", false)) or bool(containment.get("resolved", false))
-		title = "Зачистить уровень 4" if entered else "Обследовать уровень 4"
-		tasks.append({"done": entered, "text": "Спуститься на уровень 4"})
-		if entered: tasks.append({"done": cleared, "text": "Зачистить уровень"})
-		if cleared:
-			tasks.append({"done": bool(containment.get("resolved", false)), "text": "Восстановить питание"})
-			if containment.get("fault", false): note = "Сбой питания: выключите и включите главный щит."
-	elif day_index == EXPEDITION_DAY_INDEX:
-		var preparation := get_winch_preparation()
-		title = "Перед следующим спуском"
-		tasks.append({"done": bool(preparation.get("inspected", false)), "text": "Спуститься на уровень 5 и осмотреть пульт лебёдки"})
-		if preparation.get("inspected", false):
-			tasks.append({"done": bool(preparation.get("pin_removed", false)), "text": "Убрать стопорный штифт у барабана"})
-			if not preparation.get("brake_armed", false): note = "Транспортный стопор удерживает механизм рядом с барабаном в машинном отделении."
-		if preparation.get("pin_removed", false):
-			tasks.append({"done": bool(preparation.get("brake_armed", false)), "text": "Перевести рычаг в рабочее положение"})
-		if preparation.get("brake_armed", false):
-			tasks.append({"done": is_winch_prepared(), "text": "Проверить механизм с пульта"})
-			if preparation.get("testing", false): note = "Механизм проходит пробный цикл; проём клети должен оставаться свободным."
-	elif day_index >= CAVE_DAY_INDEX:
-		title = "За последним уровнем"
-		var visited := bool(containment.get("cave_visited", false))
-		var found := bool(containment.get("cave_hives_found", false))
-		var cleared := are_cave_hives_destroyed()
-		var exited := cleared and bool(containment.get("cave_exited", false))
-		tasks.append({"done": visited, "text": "Найти продолжение шахты под комплексом"})
-		description = "Лебёдка ведёт глубже лаборатории — что осталось внизу, пока неизвестно."
-		if visited or found:
-			tasks.append({"done": found, "text": "Исследовать пещеру"})
-		if found:
-			title = "В глубине"
-			description = "В конце пещеры обнаружены три улья. Нужно уничтожить их, прежде чем покинуть это место."
-			var crafted := int(maintenance.get("flamethrower_crafting",{}).get("crafted",0))
-			if not cleared or crafted > 0:
-				tasks.append({"done": crafted > 0, "text": "Собрать огнемёт"})
-			if not cleared:
-				description += " Схему сборки можно рассмотреть на столе в комнате снаряжения уровня 0."
-			tasks.append({"done": cleared, "text": "Уничтожить ульи (%d/3)" % get_destroyed_cave_hive_count()})
-		if cleared:
-			title = "Наружу"
-			description = "Ульи уничтожены. Осталось найти выход из пещеры."
-			tasks.append({"done": exited, "text": "Выйти наружу"})
-		if exited:
-			title = "По ту сторону"
-			description = "Три улья уничтожены. Вы выбрались наружу."
-	if day_index < CAVE_DAY_INDEX and not tasks.is_empty() and tasks.all(func(task): return task.done):
-		note = "Вернуться на базу и отдохнуть."
-	return {"title": title, "tasks": tasks, "note": note, "description": description}
+	return OBJECTIVE.describe(self)
 
 
 func install_elevator_backup_authoritative(peer_id: int) -> bool:
@@ -534,6 +485,8 @@ func can_manual_save() -> bool:
 func save_progress_authoritative(periodic: bool = false, kind: String = "manual", label: String = "", debug_replace_future: bool = false) -> bool:
 	if not progress_persistence_enabled or not _owns_saved_progress or not multiplayer.is_server():
 		return false
+	if starting_new_expedition and kind != "start": return false
+	if not requested_morning.is_empty(): return false
 	if periodic or kind not in ["manual", "sleep", "start"]: return false
 	if kind == "manual" and not can_manual_save(): return false
 	var show_notice := kind in ["manual", "sleep"]
@@ -551,11 +504,14 @@ func save_progress_authoritative(periodic: bool = false, kind: String = "manual"
 	config.set_value("save", "label", label)
 	for key in snapshot:
 		config.set_value("base", str(key), snapshot[key])
-	if not ExpeditionSaveStore.write(config, save_scope, kind, debug_replace_future):
+	var replacing := starting_new_expedition and kind == "start"
+	var written := ExpeditionSaveStore.replace_expedition(config, save_scope) if replacing else ExpeditionSaveStore.write(config, save_scope, kind, debug_replace_future)
+	if not written:
 		push_warning("Could not save expedition progress")
 		if show_notice:
 			_receive_save_notice.rpc(kind, true, false)
 		return false
+	if replacing: starting_new_expedition = false
 	manual_save_day = int(config.get_value("base", "manual_save_day", 0))
 	_broadcast_snapshot(get_snapshot())
 	if show_notice:
@@ -570,10 +526,10 @@ func _receive_save_notice(kind: String, finished: bool, succeeded: bool) -> void
 	else: save_notice_started.emit(kind)
 
 
-func load_saved_snapshot() -> Dictionary:
+func load_saved_snapshot(morning: String = "") -> Dictionary:
 	if not progress_persistence_enabled:
 		return {}
-	var data := ExpeditionSaveStore.read(save_scope)
+	var data := ExpeditionSaveStore.read(save_scope) if morning.is_empty() else ExpeditionSaveStore.preview_morning(save_scope, morning)
 	if data.is_empty():
 		return {}
 	var config: ConfigFile = data.config

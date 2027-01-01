@@ -52,6 +52,8 @@ func _ready() -> void:
 		# Menu setup can migrate a legacy save before calibration is shown.
 		ProjectSettings.set_setting(ExpeditionSaveStore.ROOT_SETTING, "user://startup_check_%d/slots" % OS.get_process_id())
 		ProjectSettings.set_setting(ExpeditionSaveStore.LEGACY_PATHS_SETTING, {})
+		if "--check-menu" in OS.get_cmdline_user_args():
+			ProjectSettings.set_setting("northern_lab/testing/settings_path", "user://startup_check_%d.json" % OS.get_process_id())
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().auto_accept_quit = false
 	ensure_music_bus()
@@ -101,6 +103,7 @@ func _fit_view_panels() -> void:
 		if is_instance_valid(panel): panel.offset_right = width
 
 func _exit_tree() -> void:
+	NorthernCharacterSelection.finish_previews()
 	NorthernMenuStyle.uninstall_cursor()
 
 func _notification(what: int) -> void:
@@ -143,10 +146,19 @@ func _run_startup_check() -> void:
 			tree.quit(1)
 			return
 		print("PASS packaged executable starts display calibration before the main menu")
-		_display_calibration.queue_free()
-		_display_calibration = null
-		quit_with_save(false)
-		return
+		if "--check-menu" not in OS.get_cmdline_user_args():
+			_display_calibration.queue_free()
+			_display_calibration = null
+			quit_with_save(false)
+			return
+		var deadline := Time.get_ticks_msec() + 60000
+		while tree.current_scene == scene and Time.get_ticks_msec() < deadline:
+			if is_display_calibration_open() and not _display_calibration.busy:
+				_display_calibration.advance()
+			await tree.process_frame
+		await tree.process_frame
+		await tree.create_timer(0.5, true).timeout
+		scene = tree.current_scene
 	if scene == null or scene.scene_file_path != "res://scenes/ui/main_menu.tscn":
 		push_error("Packaged executable did not reach the main menu")
 		tree.quit(1)
@@ -157,6 +169,23 @@ func _run_startup_check() -> void:
 		tree.quit(1)
 		return
 	print("PASS packaged executable starts the main menu and music; checking normal shutdown")
+	if "--check-menu" in OS.get_cmdline_user_args():
+		await RenderingServer.frame_post_draw
+		var frame := tree.root.get_texture().get_image()
+		if frame == null or frame.is_empty():
+			push_error("No rendered menu frame")
+			tree.quit(1)
+			return
+		frame.resize(64, 36, Image.INTERPOLATE_BILINEAR)
+		var colors := {}
+		for x in 64:
+			for y in 36:
+				colors[frame.get_pixel(x, y).to_rgba32()] = true
+		if colors.size() < 16:
+			push_error("Blank menu frame")
+			tree.quit(1)
+			return
+		print("PASS rendered menu on ", OS.get_name(), " ", Engine.get_architecture_name(), " ", DisplayServer.get_name(), " colors=", colors.size())
 	quit_with_save(false)
 
 func connect_network_signals() -> void:
@@ -479,17 +508,14 @@ func start_host_flow() -> void:
 func _confirm_new_coop_game() -> void:
 	confirm("Новая кооп-игра", "Заменить сохранение кооперативной экспедиции?", [{"label": "Начать заново", "action": _begin_host_session.bind(false)}])
 
-func _begin_host_session(resume_checkpoint: bool, character_selected: bool = false) -> void:
+func _begin_host_session(resume_checkpoint: bool, character_selected: bool = false, morning: String = "") -> void:
 	if _transition_in_progress:
 		return
 	var main := get_tree().current_scene as NorthernLabMainMenu
 	if not character_selected and main != null:
-		main.show_character("host", resume_checkpoint)
+		main.show_character("host", resume_checkpoint, morning)
 		return
 	BaseGameplayController.save_scope = "coop"
-	if not resume_checkpoint and not BaseGameplayController.delete_progress_save():
-		confirm("Не удалось начать игру", "Не удалось очистить кооперативное сохранение.", [])
-		return
 	_transition_in_progress = true
 	var scene_ready := await ensure_network_scene()
 	_transition_in_progress = false
@@ -497,7 +523,7 @@ func _begin_host_session(resume_checkpoint: bool, character_selected: bool = fal
 	if not scene_ready:
 		session_status_label.text = "Не удалось открыть базу."
 		return
-	get_tree().current_scene.set("resume_base_on_start", resume_checkpoint)
+	get_tree().current_scene.call("configure_expedition", resume_checkpoint, morning)
 	session_status_label.text = "Создаём Steam-лобби…"
 	if not SteamNetwork.create_friends_lobby():
 		session_status_label.text = "Steam не смог начать создание лобби."
@@ -737,14 +763,10 @@ func ensure_music_bus() -> void:
 func get_mouse_sensitivity_multiplier() -> float:
 	return _mouse_sensitivity_multiplier
 
-func start_standalone_flow(resume_checkpoint: bool = false) -> void:
+func start_standalone_flow(resume_checkpoint: bool = false, morning: String = "") -> void:
 	_scene_transition_generation += 1
 	var generation := _scene_transition_generation
 	BaseGameplayController.save_scope = "solo"
-	if not resume_checkpoint and not BaseGameplayController.delete_progress_save():
-		open_menu(MenuView.MAIN)
-		feedback_label.text = "Не удалось очистить одиночное сохранение."
-		return
 	_transition_in_progress = true
 	menu_root.visible = false
 	get_tree().paused = false
@@ -769,7 +791,7 @@ func start_standalone_flow(resume_checkpoint: bool = false) -> void:
 	if gameplay_controller != null and gameplay_controller.has_method(
 		"start_standalone_game"
 	):
-		gameplay_controller.set("resume_base_on_start", resume_checkpoint)
+		gameplay_controller.call("configure_expedition", resume_checkpoint, morning)
 		gameplay_controller.call("start_standalone_game")
 		var session_ref: WeakRef = weakref(gameplay_controller)
 		gameplay_controller.call("_enter_v3_level")
@@ -783,6 +805,11 @@ func start_standalone_flow(resume_checkpoint: bool = false) -> void:
 	_transition_in_progress = false
 
 func abort_scene_load(reason: String) -> void:
+	# Stop construction before a suspended job can attach its scene in
+	# the same frame as the deferred return to the menu.
+	var scene := get_tree().current_scene
+	if scene != null and scene.has_method("cancel_world_load"):
+		scene.call("cancel_world_load")
 	# Failure/disconnection can interrupt the ordinary transition input lock.
 	_scene_transition_generation += 1
 	_transition_in_progress = false

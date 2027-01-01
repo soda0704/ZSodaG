@@ -12,6 +12,7 @@ var current_view := "home"
 var _transition_in_progress := false
 var _character_flow := "solo"
 var _character_resume := false
+var _character_morning := ""
 var _last_focus: Control
 var _checkpoint_scope := "solo"
 
@@ -78,10 +79,11 @@ func _navigate(callback: Callable) -> void:
 func _on_single_player_pressed() -> void:
 	_navigate(show_character.bind("solo"))
 
-func show_character(flow: String = "solo", resume_checkpoint: bool = false) -> void:
+func show_character(flow: String = "solo", resume_checkpoint: bool = false, morning: String = "") -> void:
 	current_view = "character"
 	_character_flow = flow
 	_character_resume = resume_checkpoint
+	_character_morning = morning
 	_page("res://scenes/ui/menu_character.tscn")
 	selector = preload("res://scenes/ui/character_selection.tscn").instantiate()
 	selector.name = "SkinCard"
@@ -108,7 +110,11 @@ func _confirm_character() -> void:
 	elif _character_flow == "host":
 		_transition_in_progress = true
 		set_menu_enabled(false)
-		await shell.transition(func(): GameMenu._begin_host_session(_character_resume, true))
+		await shell.transition(func(): GameMenu._begin_host_session(_character_resume, true, _character_morning))
+	elif BaseGameplayController.has_progress_save_file():
+		GameMenu.confirm("Начать заново?", "После успешной загрузки новая экспедиция заменит текущую и все её записи.", [{"label": "Начать заново", "action": _start_solo.bind(false)}])
+		if is_instance_valid(selector) and GameMenu.dialog != null:
+			GameMenu.dialog.closed.connect(selector.set_selection_enabled.bind(true), CONNECT_ONE_SHOT)
 	else:
 		_start_solo(false)
 
@@ -141,13 +147,14 @@ func _choose_checkpoint(scope: String, name: String) -> void:
 	if str(current.get("path", "")).get_file() == name:
 		_resume_expedition(scope)
 		return
-	GameMenu.confirm("Вернуться к этому утру?", "Более поздний прогресс и ручная запись будут удалены. Использованная ручная запись этого дня повторно не выдаётся.", [{"label": "Загрузить утро", "action": _load_checkpoint.bind(scope, name)}])
+	var previous_day := str(ExpeditionSaveStore.checkpoints(scope)[2].get("name", "")) == name
+	var message := "Более поздние записи будут удалены после загрузки. "
+	message += "Для предыдущего дня ручная запись снова доступна." if previous_day else "Уже использованная сегодня ручная запись не восстановится."
+	GameMenu.confirm("Вернуться к этому утру?", message, [{"label": "Загрузить утро", "action": _load_checkpoint.bind(scope, name)}])
 
 func _load_checkpoint(scope: String, name: String) -> void:
-	if not ExpeditionSaveStore.rollback(scope, name):
-		show_status("Не удалось загрузить запись. Текущий прогресс сохранён.")
-		return
-	_resume_expedition(scope)
+	if scope == "coop": GameMenu._begin_host_session(true, false, name)
+	else: _start_solo(true, name)
 
 func _delete_save() -> void:
 	if BaseGameplayController.delete_progress_save():
@@ -167,12 +174,12 @@ func _show_coop() -> void:
 	join.pressed.connect(func(): _navigate(func(): GameMenu.open_menu(GlobalGameMenu.MenuView.JOIN)))
 	page.get_node("OfflineHint").visible = not SteamNetwork.steam_available
 
-func _start_solo(resume_checkpoint: bool) -> void:
+func _start_solo(resume_checkpoint: bool, morning: String = "") -> void:
 	if _transition_in_progress or shell.busy:
 		return
 	_transition_in_progress = true
 	set_menu_enabled(false)
-	await shell.transition(func(): GameMenu.start_standalone_flow(resume_checkpoint))
+	await shell.transition(func(): GameMenu.start_standalone_flow(resume_checkpoint, morning))
 	if is_inside_tree():
 		_transition_in_progress = false
 		set_menu_enabled(true)

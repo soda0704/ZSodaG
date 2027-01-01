@@ -3,6 +3,7 @@ extends CharacterBody3D
 
 signal inventory_changed
 
+const ANIMATION_CONTEXT = preload("res://scripts/characters/components/player_animation_context.gd")
 const LOCAL_INPUT_SCRIPT = preload("res://scripts/characters/components/player_local_input.gd")
 const LOCOMOTION_SCRIPT = preload("res://scripts/characters/components/player_locomotion.gd")
 const INVENTORY_ACTIONS = preload("res://scripts/characters/components/player_inventory_actions.gd")
@@ -446,60 +447,7 @@ func update_local_view_motion(delta: float) -> void:
 
 
 func update_character_animation(delta: float) -> void:
-	body_animator.set_sleeping(_is_sleeping_in_bunk)
-	var is_remote_client_player := (
-		not multiplayer.is_server() and not is_local_player()
-	)
-	var crouching := (
-		_remote_crouching
-		if is_remote_client_player
-		else _is_crouching
-	)
-	var animation_velocity := (
-		_remote_target_velocity if is_remote_client_player else velocity
-	)
-	var horizontal_speed := Vector2(
-		animation_velocity.x,
-		animation_velocity.z
-	).length()
-	var sprinting := (
-		horizontal_speed > walk_speed + 0.45
-		if is_remote_client_player
-		else _sprint_active
-	)
-	var grounded := _remote_grounded if is_remote_client_player else is_on_floor()
-	body_animator.update_context(delta,{
-		"velocity": animation_velocity,
-		"grounded": grounded,
-		"sprinting": sprinting and not crouching,
-		"crouching": crouching,
-		"yaw": rotation.y,
-		"pitch": head.rotation.x,
-		"held_item": NO_ITEM if is_climbing() or handoff.pocket_pose() or $ItemDrag.is_heavy_carrying() else FLASHLIGHT_ITEM if _battery_flashlight_presentation else _held_item_type,
-		"offering": handoff.is_offering() or $ItemDrag.is_heavy_carrying(),
-		"heavy_carry": $ItemDrag.is_heavy_carrying(),
-		"heavy_targets": $ItemDrag.heavy_body.hand_targets(owner_peer_id) if $ItemDrag.is_heavy_carrying() else {},
-		"body_transform": get_global_transform_interpolated(),
-		"offer_pocket": handoff.pocket_pose() or $ItemDrag.is_heavy_carrying(),
-		"offhand_flashlight": is_offhand_flashlight_drawn() and not _battery_flashlight_presentation and not $ItemDrag.is_heavy_carrying() and not handoff.pocket_pose(),
-		"journal_phase": _journal_phase,
-		"journal_map": _journal_map,
-		"journal_loupe": _journal_loupe,
-		"journal_animation_speed": journal_animation_speed,
-		"carrying": is_carrying_corpse(),
-		"driving": is_driving(),
-		"bunk_busy": is_bunk_busy(),
-		"climbing": is_climbing(),
-		"climb_phase": $LadderClimb.phase(),
-		"reloading": weapon != null and weapon.reload_left>0.0,
-		"aiming": _aiming and not handoff.is_offering() and not $ItemDrag.is_heavy_carrying()
-	})
-	name_label.visible = not is_local_player() and not is_bunk_busy()
-	name_label.position.y = lerpf(
-		name_label.position.y,
-		1.55 if crouching else 2.05,
-		1.0 - exp(-10.0 * delta)
-	)
+	ANIMATION_CONTEXT.update(self, delta)
 
 
 func copy_local_input_to_server() -> void:

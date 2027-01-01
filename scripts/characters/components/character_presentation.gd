@@ -162,6 +162,12 @@ func update_context(delta: float, context: Dictionary) -> void:
 	for tree in _trees:
 		var playback: AnimationNodeStateMachinePlayback = tree.get("parameters/Movement/playback")
 		var current := String(playback.get_current_node())
+		# BunkBlend can mask the movement tree for the entire wake clip.
+		# A queued travel out of Sleep may never advance while masked.
+		if current == "Sleep" and not _sleeping:
+			playback.start("Stand")
+			tree.set_meta("requested_state", "Stand")
+			current = "Stand"
 		var requested := state
 		if requested=="Crouch" and current not in ["Crouch","CrouchEnter"]: requested = "CrouchEnter"
 		elif requested=="Stand" and current=="Crouch": requested = "CrouchExit"

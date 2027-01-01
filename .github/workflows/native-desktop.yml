@@ -1,23 +1,100 @@
-name: Check native build environments
+name: Native desktop builds
 on:
   push:
     branches: [qa/native-desktop-20270101]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Native platform
+        type: choice
+        options: [both, linux, macos]
+        default: both
+      keep_packages:
+        description: Save verified game archives as Actions artifacts for 7 days
+        type: boolean
+        default: false
+
 permissions:
   contents: read
+
 jobs:
-  verify:
+  native:
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        os: ${{ fromJSON(inputs.target == 'linux' && '["ubuntu-24.04"]' || inputs.target == 'macos' && '["macos-15"]' || '["ubuntu-24.04","macos-15"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 5
     steps:
-      - name: Confirm runner architecture and release availability
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up Linux display
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+      - name: Check native libraries and build scripts
+        shell: bash
         run: |
           uname -sm
-          df -h .
-          git lfs version
-          gh api repos/godotengine/godot-builds/releases/tags/4.7-stable --jq '.assets[].name' | grep -E 'templates.tpz|linux.x86_64.zip|macos.universal.zip'
+          git rev-parse HEAD
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a python -m unittest discover -v -s tools/tests -p 'test_*.py'
+          else
+            python -m unittest discover -v -s tools/tests -p 'test_*.py'
+          fi
+          bash -n northern_lab.sh
+          bash -n northern_lab.command
+          bash northern_lab.sh --help
+          bash northern_lab.command --help
+      - name: Install verified Godot editor and matching templates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=4.7-stable
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            editor="Godot_v${tag}_linux.x86_64"
+            executable="$RUNNER_TEMP/$editor"
+            templates="$HOME/.local/share/godot/export_templates/4.7.stable"
+          else
+            editor="Godot_v${tag}_macos.universal"
+            executable="$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot"
+            templates="$HOME/Library/Application Support/Godot/export_templates/4.7.stable"
+          fi
+          cd "$RUNNER_TEMP"
+          gh api "repos/godotengine/godot-builds/releases/tags/$tag" > release.json
+          for file in "$editor.zip" "Godot_v${tag}_export_templates.tpz"; do
+            expected=$(jq -er --arg name "$file" '.assets[] | select(.name == $name) | .digest | select(startswith("sha256:")) | split(":")[1]' release.json)
+            gh release download "$tag" -R godotengine/godot-builds -p "$file"
+            printf '%s  %s\n' "$expected" "$file" | shasum -a 256 -c -
+          done
+          unzip -q "$editor.zip"
+          chmod +x "$executable"
+          mkdir -p "$templates"
+          unzip -jq "Godot_v${tag}_export_templates.tpz" 'templates/version.txt' \
+            'templates/linux_release.x86_64' 'templates/macos.zip' -d "$templates"
+          echo "GODOT_RELEASE=$executable" >> "$GITHUB_ENV"
+      - name: Build and verify on native host
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            bash northern_lab.command --native-checks
+          else
+            xvfb-run -a -s '-screen 0 1280x720x24' bash northern_lab.sh --native-checks
+          fi
+      - name: Save verified packages
+        if: inputs.keep_packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: NorthernLab-${{ runner.os }}-${{ github.run_id }}
+          path: build/packages/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

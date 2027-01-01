@@ -223,9 +223,11 @@ func apply_environment(env: Environment, notify: bool = true) -> void:
 static func recommended(adapter: String = "", pixels: int = 0) -> Dictionary:
 	if adapter.is_empty(): adapter = RenderingServer.get_video_adapter_name()
 	if pixels <= 0: pixels = DisplayServer.screen_get_size().x * DisplayServer.screen_get_size().y if DisplayServer.get_name() != "headless" else 2073600
-	var integrated := adapter.to_lower().contains("intel") or adapter.to_lower().contains("vega") or adapter.to_lower().contains("radeon graphics")
+	var gpu := adapter.to_lower()
+	var integrated := gpu.contains("intel") or gpu.contains("vega") or gpu.contains("radeon graphics") or gpu.contains("radeon 780m")
 	var data: Dictionary = DEFAULTS.duplicate()
 	data.merge(PRESETS[1 if integrated else 2], true)
+	if integrated: data.FPS = 60
 	if pixels > 2560 * 1440: data.Scale = mini(int(data.Scale), 67)
 	elif pixels > 1920 * 1200: data.Scale = mini(int(data.Scale), 85)
 

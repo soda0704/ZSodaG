@@ -1,10 +1,14 @@
 extends Node3D
 
+const ITEM_MIGRATION = preload("res://scripts/network/checkpoint_item_migration.gd")
 const LEVEL_LOAD_JOB = preload("res://scripts/network/level_load_job.gd")
 var _level_load_job: LEVEL_LOAD_JOB
 
 
 func _exit_tree() -> void:
+	cancel_world_load()
+
+func cancel_world_load() -> void:
 	if _level_load_job != null:
 		_level_load_job.cancel()
 		_level_load_job = null
@@ -84,9 +88,18 @@ var _base_gameplay_controller: BaseGameplayController
 var _v3_elevator_controller: FunctionalElevatorController
 var _standalone_mode: bool = false
 var resume_base_on_start: bool = false
+var _new_expedition := false
+var _requested_morning := ""
+
 var _v3_ready_peers: Array[int] = []
 var _peer_inventory_ids: Dictionary = {}
 var _transition_player_physics: Dictionary = {}
+
+func configure_expedition(resume: bool, morning: String = "") -> void:
+	resume_base_on_start = resume
+	_new_expedition = not resume
+	_requested_morning = morning if resume else ""
+
 
 func _pause_transition_player(player: GamePlayer) -> void:
 	if _transition_player_physics.has(player): return
@@ -284,8 +297,11 @@ func _request_player_spawn(character_variant: int = 0) -> void:
 
 	var sender_id := multiplayer.get_remote_sender_id()
 	# A late join may arrive while the host is still loading spawn markers.
+	var job := _level_load_job
 	while _v3_transition_in_progress:
 		await get_tree().process_frame
+		if not is_inside_tree() or (job != null and job.cancelled) or not multiplayer.get_peers().has(sender_id):
+			return
 	if not multiplayer.get_peers().has(sender_id):
 		return
 	spawn_player_for_peer(sender_id, character_variant)
@@ -322,10 +338,14 @@ func _request_v3_runtime_state() -> void:
 	var sender_id := multiplayer.get_remote_sender_id()
 	# The client can finish loading before the host. Send the snapshot only
 	# once the level, parked ramp and initial items actually exist here.
+	var job := _level_load_job
 	while _v3_transition_in_progress:
 		await get_tree().process_frame
+		if not is_inside_tree() or (job != null and job.cancelled) or not multiplayer.get_peers().has(sender_id):
+			return
 	if not multiplayer.get_peers().has(sender_id):
 		return
+	if not _v3_items_spawned or not is_instance_valid(_base_gameplay_controller): return
 	if not _v3_ready_peers.has(sender_id):
 		_v3_ready_peers.append(sender_id)
 	for pickup in get_tree().get_nodes_in_group("world_items"):
@@ -586,6 +606,13 @@ func _enter_v3_level() -> void:
 		return
 	v3_level.name = "V3Level"
 	v3_level.network_runtime_managed = true
+	if multiplayer.is_server():
+		var state := v3_level.get_node("BaseGameplayController") as BaseGameplayController
+		state.starting_new_expedition = _new_expedition
+		state.requested_morning = _requested_morning
+		if not _requested_morning.is_empty() and ExpeditionSaveStore.preview_morning(BaseGameplayController.save_scope, _requested_morning).is_empty():
+			GameMenu.abort_scene_load("Запись недоступна. Прогресс сохранён.")
+			return
 	var exterior := v3_level.get_node("SnowExterior")
 	exterior.prepare_loading()
 	var level_process_mode := v3_level.process_mode
@@ -712,10 +739,26 @@ func _enter_v3_level() -> void:
 	if not is_inside_tree() or construction.cancelled: return
 	await lobby_hud.reveal_transition_cover(transition_id)
 	if not is_inside_tree() or construction.cancelled: return
+	if multiplayer.is_server() and not _finish_checkpoint_transition():
+		_base_gameplay_controller.progress_persistence_enabled = false
+		GameMenu.abort_scene_load("Не удалось записать экспедицию. Проверьте свободное место и права записи. Предыдущий прогресс сохранён.")
+		return
 	_v3_transition_in_progress = false
 	_resume_transition_players()
 	lobby_hud.refresh()
 	_level_load_job = null
+
+func _finish_checkpoint_transition() -> bool:
+	if not _requested_morning.is_empty():
+		if not ExpeditionSaveStore.rollback(BaseGameplayController.save_scope, _requested_morning):
+			return false
+		_requested_morning = ""
+		_base_gameplay_controller.requested_morning = ""
+	elif _new_expedition or not BaseGameplayController.has_progress_save_file():
+		if not _base_gameplay_controller.save_progress_authoritative(false, "start", "Начало экспедиции"):
+			return false
+		_new_expedition = false
+	return true
 
 func get_v3_spawn_position(index: int) -> Vector3:
 	if _v3_spawn_positions.is_empty():
@@ -750,7 +793,7 @@ func spawn_v3_world_items() -> void:
 		for loot: Dictionary in get_node("V3Level").get_flamethrower_loot():
 			spawn_world_item(loot.type, world_items.global_transform.affine_inverse() * loot.transform, loot.state)
 	var migrate_backup := int(_base_gameplay_controller.inventory_checkpoint.get("elevator_backup_layout_version", 0)) < 1
-	if migrate_backup and not _base_gameplay_controller.elevator_backup_installed and not _checkpoint_has_fuse():
+	if migrate_backup and not _base_gameplay_controller.elevator_backup_installed and not ITEM_MIGRATION.has_fuse(_base_gameplay_controller.inventory_checkpoint):
 		var level := get_node("V3Level") as BaseBlockoutRuntime
 		var fuse_transform := world_items.global_transform.affine_inverse() * level.get_elevator_backup_fuse_spawn_transform()
 		spawn_world_item(GamePlayer.FUSE_ITEM, fuse_transform, {})
@@ -787,11 +830,11 @@ func spawn_v3_world_items() -> void:
 			if bool(data.get("in_cabin", false)):
 				restored = _restore_cabin_pose(data, restored)
 			elif migrate_props:
-				if StringName(data.item_type) == GamePlayer.FUEL_ITEM and _is_original_fuel_location(restored.origin):
+				if StringName(data.item_type) == GamePlayer.FUEL_ITEM and not _v3_fuel_can_transforms.is_empty() and ITEM_MIGRATION.is_original_fuel_location(restored.origin):
 					restored = _v3_fuel_can_transforms[migrated_fuel_count % _v3_fuel_can_transforms.size()]
 					migrated_fuel_count += 1
 				else:
-					restored = _migrate_prop_transform(StringName(data.item_type), restored)
+					restored = ITEM_MIGRATION.relocate(StringName(data.item_type), restored, _v3_flashlight_transform)
 			spawn_world_item(StringName(data.item_type), world_items.global_transform.affine_inverse() * restored, data.item_state)
 		return
 	if not _base_gameplay_controller.plant_seed_planted:
@@ -819,42 +862,6 @@ func spawn_v3_world_items() -> void:
 		spawn_world_item(GamePlayer.BATTERY_ITEM, cell_transform, {"charge_amount": 1.0})
 	if not _base_gameplay_controller.fuel_delivered:
 		spawn_world_item(GamePlayer.FUEL_ITEM, local_fuel_transform, {})
-	_base_gameplay_controller.save_progress_authoritative(false, "start", "Начало экспедиции")
-
-
-func _checkpoint_has_fuse() -> bool:
-	var checkpoint := _base_gameplay_controller.inventory_checkpoint
-	for equipment: Dictionary in (checkpoint.get("players", {}) as Dictionary).values():
-		if StringName(equipment.get("held_item", &"")) == GamePlayer.FUSE_ITEM:
-			return true
-	for pickup: Dictionary in checkpoint.get("pickups", []):
-		if StringName(pickup.get("item_type", &"")) == GamePlayer.FUSE_ITEM:
-			return true
-	return false
-
-
-func _is_original_fuel_location(position: Vector3) -> bool:
-	return position.y < 1.0 and position.x > -3.9 and position.x < -1.5 and position.z > 18.6 and position.z < 20.6
-
-
-func _migrate_prop_transform(item: StringName, original: Transform3D) -> Transform3D:
-	# Only relocate uncollected props still at their original authored locations.
-	# Inventory, cabin cargo and items carried elsewhere keep their saved state.
-	var moves := [
-		[&"pistol", Vector3(-29.7, 1.1, 7.05), BaseBlockoutRuntime.WEAPON_LOOT[0]],
-		[&"m4a1", Vector3(-7.35, 1.25, 22.5), BaseBlockoutRuntime.WEAPON_LOOT[1]],
-		[&"kitchen_knife", Vector3(11.6, 1.08, -7.35), BaseBlockoutRuntime.WEAPON_LOOT[2]],
-		[&"rifle_magazine", Vector3(-7.35, 1.2, 23.2), BaseBlockoutRuntime.WEAPON_LOOT[5]],
-		[&"tape", Vector3(-7, 1.2, 22.8), BaseBlockoutRuntime.TOOL_LOOT[1]],
-	]
-	for move: Array in moves:
-		if item == move[0] and original.origin.distance_to(move[1]) < 0.65:
-			return BaseBlockoutRuntime.loot_transform(move[2])
-	if item == GamePlayer.FLASHLIGHT_ITEM and original.origin.distance_to(Vector3(4.8, 0.1, -4.8)) < 0.7:
-		var result := _v3_flashlight_transform
-		result.origin.x += clampf(original.origin.x - 4.6, 0.0, 0.4)
-		return result
-	return original
 
 
 func spawn_initial_items() -> void:
@@ -1011,10 +1018,13 @@ func _on_peer_joined(peer_id: int) -> void:
 
 
 func _on_session_closed(_reason: String) -> void:
+	cancel_world_load()
 	if has_node("CabinSound"):
 		$CabinSound/FadePlayer.stop()
 		$CabinSound/CabinLoop.stop()
 	_peer_inventory_ids.clear()
+	_new_expedition = false
+	_requested_morning = ""
 	if is_instance_valid(_base_gameplay_controller):
 		_base_gameplay_controller.progress_persistence_enabled = false
 	_v3_ready_peers.clear()

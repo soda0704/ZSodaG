@@ -60,5 +60,6 @@ func scan_scenes(path: String) -> void:
 func run() -> void:
 	scan_scripts("res://scripts")
 	scan_scenes("res://scenes")
+	for frame in 3: await process_frame
 	print("SCRIPT INTEGRITY scripts=", scripts_checked, " scenes=", scenes_checked, " bindings=", bindings_checked, " connections=", connections_checked, " failures=", failures)
 	quit(0 if failures == 0 else 1)

@@ -2,6 +2,15 @@
 
 [ext_resource type="FontFile" uid="uid://bj0u7k5r3m87k" path="res://assets/fonts/journal/body.ttf" id="1_ju4yd"]
 [ext_resource type="FontFile" uid="uid://mx87ktmx5n0i" path="res://assets/fonts/journal/headings.otf" id="2_heading"]
+[ext_resource type="FontFile" path="res://assets/fonts/menu/golostext.ttf" id="golos"]
+
+[sub_resource type="FontVariation" id="face_1_ju4yd"]
+base_font = ExtResource("1_ju4yd")
+fallbacks = Array[Font]([ExtResource("golos")])
+
+[sub_resource type="FontVariation" id="face_2_heading"]
+base_font = ExtResource("2_heading")
+fallbacks = Array[Font]([ExtResource("golos")])
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ju4yd"]
 content_margin_left = 10.0
@@ -54,7 +63,7 @@ corner_radius_bottom_right = 3
 corner_radius_bottom_left = 3
 
 [resource]
-default_font = ExtResource("1_ju4yd")
+default_font = SubResource("face_1_ju4yd")
 default_font_size = 26
 Button/colors/font_color = Color(0.23921569, 0.1882353, 0.15294118, 1)
 Button/colors/font_disabled_color = Color(0.50980395, 0.4117647, 0.30980393, 1)
@@ -68,5 +77,5 @@ Button/styles/hover = SubResource("StyleBoxFlat_jaagd")
 Button/styles/normal = SubResource("StyleBoxFlat_rwopx")
 Button/styles/pressed = SubResource("StyleBoxFlat_cf5a4")
 JournalHeading/base_type = &"Label"
-JournalHeading/fonts/font = ExtResource("2_heading")
+JournalHeading/fonts/font = SubResource("face_2_heading")
 Label/colors/font_color = Color(0.23921569, 0.1882353, 0.15294118, 1)

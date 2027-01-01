@@ -1,0 +1,82 @@
+"""Verify the shipped archive in isolation on the matching desktop OS."""
+import hashlib
+import os
+from pathlib import Path
+import platform
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+
+def verify_log(text, markers):
+    problems = re.findall(r"^(?:SCRIPT ERROR:|ERROR:|FAIL |Unicode parsing error).*", text, re.M)
+    if problems:
+        raise RuntimeError("\n".join(problems[:8]))
+    for marker in markers:
+        if not any(line.startswith(marker) for line in text.splitlines()):
+            raise RuntimeError(f"Missing test result: {marker}")
+
+
+def unpack(package, root, env):
+    if platform.system() == "Linux":
+        if not hasattr(tarfile, "data_filter"):
+            raise RuntimeError("Archive checks need Python 3.11.4+ with tarfile.data_filter")
+        with tarfile.open(package) as archive:
+            archive.extractall(root, filter="data")
+        game = root / "NorthernLab"
+        subprocess.run(["sha256sum", "--check", "--quiet", "SHA256SUMS"], cwd=game, check=True)
+        env["LD_LIBRARY_PATH"] = str(game)
+        return game / "Play-Offline.sh", game / "NorthernLab.pck"
+    subprocess.run(["ditto", "-x", "-k", package, root], check=True, timeout=300)
+    app, = root.glob("*.app")
+    contents = app / "Contents"
+    info = plistlib.loads((contents / "Info.plist").read_bytes())
+    pack, = (contents / "Resources").glob("*.pck")
+    return contents / "MacOS" / info["CFBundleExecutable"], pack
+
+
+def audit(package, editor, work):
+    with package.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    if package.with_name(package.name + ".sha256").read_text().split()[0] != digest:
+        raise RuntimeError("Archive checksum mismatch")
+    print("Archive", package.name, digest, platform.system(), platform.machine(), flush=True)
+    with tempfile.TemporaryDirectory(prefix="NorthernLab QA ") as name:
+        root = Path(name)
+        env = dict(os.environ, HOME=name, XDG_CONFIG_HOME=str(root / "config"),
+                   XDG_DATA_HOME=str(root / "data"), XDG_CACHE_HOME=str(root / "cache"),
+                   NORTHERNLAB_EXPORT_MANIFEST=str(work / "tools/.local/export_resources.json"))
+        exe, pack = unpack(package, root, env)
+        graphics = ["--windowed", "--resolution", "1280x720", "--audio-driver", "Dummy",
+                    "--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3"]
+
+        def launch(label, args, markers):
+            log = root / (label + ".log")
+            print("Run", label, Path(args[0]).name, flush=True)
+            subprocess.run([args[0], "--log-file", log, *args[1:]], cwd=pack.parent,
+                           env=env, timeout=600, check=True)
+            verify_log(log.read_text(encoding="utf-8"), markers)
+            print("Verified", label, flush=True)
+
+        launch("release", [exe, *graphics, "--", "--offline-demo", "--startup-check", "--check-menu"],
+               ["PASS packaged executable starts display calibration",
+                "PASS packaged executable starts the main menu and music", "PASS rendered menu on "])
+        # A stock editor resolves extension libraries relative to its own executable.
+        # Copy it beside the extracted libraries only after testing the unmodified game.
+        runner = exe.parent / "AuditGodot"
+        shutil.copy2(editor, runner)
+        for test, marker in (("export_resources_regression", "EXPORT RESOURCES RESULT []"),
+                             ("export_new_game_regression", "EXPORT NEW GAME RESULT []"),
+                             ("menu_export_render_regression", "EXPORTED MENU RESULT []")):
+            visual = test == "menu_export_render_regression"
+            args = [runner, "--path", pack.parent, "--main-pack", pack, "--script", work / f"tools/tests/{test}.gd"]
+            args.extend(graphics if visual else ["--headless"])
+            launch(test, [*args, "--", "--offline-demo"], [marker])
+
+
+if __name__ == "__main__":
+    audit(*map(Path, sys.argv[1:]))

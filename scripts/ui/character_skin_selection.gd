@@ -5,7 +5,7 @@ signal character_selected(variant_id: int)
 
 const PREVIEW_PATHS := ["res://scenes/ui/characters/tactical_a.scn", "res://scenes/ui/characters/tactical_b.scn"]
 static var _scenes: Array[PackedScene] = []
-static var _requested := false
+static var _pending: Array[String] = []
 var choices: Array[TextureButton] = []
 var previews: Array[SubViewport] = []
 var models: Array[Node3D] = []
@@ -21,9 +21,36 @@ var _entrance_time := 0.0
 var _exiting := false
 
 static func prepare_previews() -> void:
-	if _requested: return
-	_requested = true
-	for path in PREVIEW_PATHS: ResourceLoader.load_threaded_request(path)
+	if not _scenes.is_empty() or not _pending.is_empty(): return
+	for path in PREVIEW_PATHS:
+		if ResourceLoader.load_threaded_request(path, "PackedScene") == OK:
+			_pending.append(path)
+		else:
+			push_error("Cannot request character preview: " + path)
+	# The main menu can close without ever creating a selector.
+	# The loader still owns a token for every successful request.
+	_collect_previews()
+
+
+static func _collect_previews() -> void:
+	if _pending.is_empty(): return
+	for path in _pending:
+		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			(Engine.get_main_loop() as SceneTree).process_frame.connect(_collect_previews, CONNECT_ONE_SHOT)
+			return
+	finish_previews()
+
+
+static func finish_previews() -> void:
+	if _pending.is_empty(): return
+	var loaded: Array[PackedScene] = []
+	for path in _pending:
+		var packed := ResourceLoader.load_threaded_get(path) as PackedScene
+		if packed != null: loaded.append(packed)
+		else: push_error("Cannot load character preview: " + path)
+	_pending.clear()
+	if loaded.size() == PREVIEW_PATHS.size(): _scenes = loaded
+
 
 func _ready() -> void:
 	for caption in [$Heading, $Caption]:
@@ -86,10 +113,7 @@ func _update_hover() -> void:
 func _process(delta: float) -> void:
 	if _exiting: return
 	if models.size() < 2:
-		if _scenes.is_empty():
-			for path in PREVIEW_PATHS:
-				if ResourceLoader.load_threaded_get_status(path) != ResourceLoader.THREAD_LOAD_LOADED: return
-			for path in PREVIEW_PATHS: _scenes.append(ResourceLoader.load_threaded_get(path))
+		if _scenes.is_empty(): return
 		# Only body, skeleton and Idle; equipment/FP/ragdoll are not menu dependencies.
 		for index in 2:
 			var model: Node3D = _scenes[index].instantiate()
@@ -126,6 +150,7 @@ func select_variant(index: int) -> void:
 	character_selected.emit(index)
 
 func set_selection_enabled(enabled: bool) -> void:
+	if enabled and not _exiting: _committed = false
 	for choice in choices: choice.disabled = not enabled
 	if not enabled: _highlighted = selected_variant if _committed else -1
 

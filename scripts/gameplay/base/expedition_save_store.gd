@@ -98,6 +98,15 @@ static func _migrate_legacy(scope: String) -> void:
 	if config.load(legacy) == OK and _valid(config):
 		_commit(config, scope, {}, "migration")
 
+# Starting over is a separate, explicit operation. A new serial becomes
+# visible only after its complete envelope has been validated and renamed.
+static func replace_expedition(config: ConfigFile, scope: String) -> bool:
+	if not _valid(config) or int(config.get_value("base", "day_index", 0)) != 1:
+		return false
+	if not test_path().is_empty():
+		return _prepare_write(config, {}, "start") and _publish(config.encode_to_text(), test_path())
+	return _commit(config, scope, {}, "start")
+
 static func write(config: ConfigFile, scope: String, kind: String = "manual", debug_replace_future: bool = false) -> bool:
 	if not _valid(config) or kind not in ["manual", "start", "sleep"]:
 		return false
@@ -170,7 +179,7 @@ static func _commit(config: ConfigFile, scope: String, previous: Dictionary, kin
 	envelope.set_value("storage", "checksum", (payload + var_to_str(history) + anchor).sha256_text())
 	envelope.set_value("storage", "history", history)
 	envelope.set_value("storage", "anchor", anchor)
-	if not _publish(envelope.encode_to_text(), dir.path_join(name)):
+	if not _publish(envelope.encode_to_text(), dir.path_join(name), true):
 		return false
 	# Marker prevents deleted/migrated slots importing legacy progress again.
 	var marker := ConfigFile.new()
@@ -179,7 +188,7 @@ static func _commit(config: ConfigFile, scope: String, previous: Dictionary, kin
 	_prune(scope)
 	return true
 
-static func _publish(text: String, path: String) -> bool:
+static func _publish(text: String, path: String, envelope: bool = false) -> bool:
 	var temporary := path + ".tmp"
 	var file := FileAccess.open(temporary, FileAccess.WRITE)
 	if file == null:
@@ -190,13 +199,14 @@ static func _publish(text: String, path: String) -> bool:
 	file.close()
 	if error != OK or FileAccess.get_file_as_string(temporary) != text:
 		return false
+	if envelope and _read_file(temporary).is_empty(): return false
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(temporary), ProjectSettings.globalize_path(path)) == OK
 
 static func _prune(scope: String) -> void:
 	var files := _files(scope)
 	var keep: Array[String] = []
 	var latest := _read_file(directory(scope).path_join(files[0])) if not files.is_empty() else {}
-	var restoring := not latest.is_empty() and (str(latest.config.get_value("save", "kind", "")) == "restore" or bool(latest.config.get_value("save", "discard_future", false)))
+	var restoring := not latest.is_empty() and (str(latest.config.get_value("save", "kind", "")) in ["restore", "start"] or bool(latest.config.get_value("save", "discard_future", false)))
 	# An abandoned future must not become the recovery fallback after a rollback.
 	if restoring:
 		keep.append(files[0])
@@ -262,18 +272,23 @@ static func checkpoints(scope: String) -> Array[Dictionary]:
 		elif int(point.day_index) == day - 1: result[2] = point
 	return result
 
-static func rollback(scope: String, name: String) -> bool:
+static func preview_morning(scope: String, name: String) -> Dictionary:
 	var current := read(scope)
-	var points: Array = current.get("history", [])
-	if name.get_file() != name or not points.has(name):
-		return false
+	if name.is_empty() or name.get_file() != name or not current.get("history", []).has(name):
+		return {}
 	var point := _read_file(directory(scope).path_join(name))
 	if point.is_empty():
-		return false
+		return {}
 	# Replaying this morning does not refund a manual save already used today.
 	var day := int(point.config.get_value("base", "day_index", 1))
 	if int(current.config.get_value("base", "manual_save_day", 0)) == day:
 		point.config.set_value("base", "manual_save_day", day)
+	return point
+
+static func rollback(scope: String, name: String) -> bool:
+	var point := preview_morning(scope, name)
+	if point.is_empty(): return false
+	var current := read(scope)
 	# Only the two currently offered mornings may survive the branch change.
 	# Old envelopes can reference technical backups that are no longer selectable.
 	var branch := {"config": point.config, "path": point.path,

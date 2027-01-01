@@ -1,6 +1,11 @@
 [gd_resource type="Theme" format=3 uid="uid://c8pnaxp0tsyv8"]
 
 [ext_resource type="FontFile" uid="uid://c87uxku73daag" path="res://assets/ui/clicker/pixel_font.fnt" id="font"]
+[ext_resource type="FontFile" path="res://assets/fonts/menu/golostext.ttf" id="golos"]
+
+[sub_resource type="FontVariation" id="face_font"]
+base_font = ExtResource("font")
+fallbacks = Array[Font]([ExtResource("golos")])
 
 [sub_resource type="StyleBoxFlat" id="normal"]
 content_margin_left = 8.0
@@ -31,7 +36,7 @@ border_width_bottom = 2
 border_color = Color(0.65, 0.95, 0.42, 1)
 
 [resource]
-default_font = ExtResource("font")
+default_font = SubResource("face_font")
 default_font_size = 16
 Button/colors/font_color = Color(0.7, 0.96, 0.62, 1)
 Button/colors/font_hover_color = Color(0.88, 1, 0.83, 1)

@@ -38,8 +38,14 @@ func backdrop_alpha(menu: Node, control: Control) -> float:
 	return 1.0 - (1.0 - shade.color.a) * (1.0 - gradient.sample(sample).a)
 
 func screenshot(label: String) -> void:
+	var directory := OS.get_environment("NORTHERNLAB_EXPORT_CAPTURE_DIR")
+	if directory.is_empty(): return
+	if DirAccess.make_dir_recursive_absolute(directory) != OK:
+		check(false, "create export screenshot directory")
+		return
 	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png(OS.get_environment("NORTHERNLAB_EXPORT_CAPTURE_DIR").path_join(label + ".png"))
+	var result := root.get_texture().get_image().save_png(directory.path_join(label + ".png"))
+	check(result == OK, "capture " + label)
 
 func click(button: Control) -> void:
 	var at := button.get_global_transform_with_canvas() * (button.size * 0.5)
@@ -194,5 +200,4 @@ func run() -> void:
 	current_scene = null
 	for frame in 3:
 		await process_frame
-		await RenderingServer.frame_post_draw
 	quit(0 if failures.is_empty() else 1)
