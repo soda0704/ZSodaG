@@ -46,13 +46,13 @@ jobs:
           scons platform=macos arch=universal target=template_"$VARIANT" debug_symbols=no macos_deployment_target=15.0 -j4
           base=libterrain.macos.$VARIANT
           binary=project/addons/terrain_3d/bin/$base.framework/$base
-          lipo -verify_arch x86_64 arm64 "$binary"
+          lipo "$binary" -verify_arch x86_64 arm64
           for arch in x86_64 arm64; do
             otool -arch "$arch" -l "$binary" | grep -E 'minos +15[.]0$'
           done
           mkdir artifact
           cp "$binary" artifact/
-          cp LICENSE* artifact/
+          find . -maxdepth 1 -iname 'license*' -exec cp {} artifact/ \;
           shasum -a 256 "$binary"
       - uses: actions/upload-artifact@v4
         with:
