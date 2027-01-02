@@ -945,6 +945,11 @@ func default_settings_data() -> Dictionary:
 		"CharacterVariant": 0,
 		"DisplayCalibrationVersion": 0,
 	}
+	# Virtual Apple displays can be much larger than the requested window.
+	# Set first-run defaults only. Existing player settings still take precedence.
+	if DisplayServer.get_name() != "headless" and GRAPHICS_SETTINGS.virtual_apple_gpu():
+		defaults.Resolution = "1280x720"
+		defaults.WindowMode = "windowed"
 	return defaults
 
 

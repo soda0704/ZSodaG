@@ -225,6 +225,11 @@ func apply_environment(env: Environment, notify: bool = true) -> void:
 
 # Conservative hardware baseline, followed by a measured in-session check.
 # Frame-time correction changes rendering budgets only, never authored light.
+static func virtual_apple_gpu(adapter: String = "") -> bool:
+	if adapter.is_empty(): adapter = RenderingServer.get_video_adapter_name()
+	return adapter.to_lower().contains("apple paravirtual")
+
+
 static func recommended(adapter: String = "", pixels: int = 0) -> Dictionary:
 	if adapter.is_empty(): adapter = RenderingServer.get_video_adapter_name()
 	if pixels <= 0: pixels = DisplayServer.screen_get_size().x * DisplayServer.screen_get_size().y if DisplayServer.get_name() != "headless" else 2073600
@@ -232,7 +237,10 @@ static func recommended(adapter: String = "", pixels: int = 0) -> Dictionary:
 	var integrated := gpu.contains("intel") or gpu.contains("vega") or gpu.contains("radeon graphics") or gpu.contains("radeon 780m")
 	var data: Dictionary = DEFAULTS.duplicate()
 	data.merge(PRESETS[1 if integrated else 2], true)
-	if integrated: data.FPS = 60
+	if virtual_apple_gpu(adapter):
+		data.merge(PRESETS[1], true)
+		data.merge({"Scale": 50, "FPS": 30, "FogQuality": 0, "MotionBlur": false, "Bloom": false}, true)
+	elif integrated: data.FPS = 60
 	if pixels > 2560 * 1440: data.Scale = mini(int(data.Scale), 67)
 	elif pixels > 1920 * 1200: data.Scale = mini(int(data.Scale), 85)
 

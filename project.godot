@@ -157,8 +157,6 @@ common/physics_interpolation=true
 [rendering]
 
 rendering_device/driver.macos="vulkan"
-renderer/rendering_method.macos="mobile"
-rendering_device/pipeline_cache/enable.macos=false
 textures/vram_compression/import_etc2_astc=true
 
 rendering_device/d3d12/max_resource_descriptors=131072
