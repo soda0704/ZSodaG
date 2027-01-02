@@ -94,9 +94,19 @@ def audit(package, editor, work):
         def launch(label, args, markers, cwd=pack.parent):
             log = root / (label + ".log")
             print("Run", label, Path(args[0]).name, flush=True)
-            subprocess.run([args[0], "--log-file", log, *args[1:]], cwd=cwd,
-                           env=env, timeout=1200 if label == "menu_export_render_regression" else 600, check=True)
-            verify_log(log.read_text(encoding="utf-8"), markers)
+            # Godot closes its log before final resource cleanup. Keep the
+            # process output too, so shutdown errors cannot escape the audit.
+            output = root / (label + ".console")
+            with output.open("wb") as stream:
+                try:
+                    subprocess.run([args[0], "--log-file", log, *args[1:]], cwd=cwd,
+                                   env=env, timeout=1200 if label == "menu_export_render_regression" else 600,
+                                   stdout=stream, stderr=subprocess.STDOUT, check=True)
+                finally:
+                    stream.flush()
+                    console = output.read_text(encoding="utf-8", errors="replace")
+                    print(console, flush=True)
+            verify_log(log.read_text(encoding="utf-8") + "\n" + console, markers)
             print("Verified", label, flush=True)
 
         launch("release", [exe, *graphics, "--", "--offline-demo", "--startup-check", "--check-menu"],
@@ -112,6 +122,10 @@ def audit(package, editor, work):
             visual = test == "menu_export_render_regression"
             args = [runner, "--path", directory, "--main-pack", pack, "--script", work / f"tools/tests/{test}.gd"]
             args.extend(graphics if visual else ["--headless"])
+            # Apple virtual GPUs can lose the MoltenVK device when the full
+            # terrain is attached. Keep the release launch on its default driver.
+            if visual and platform.system() == "Darwin" and os.getenv("GITHUB_ACTIONS") == "true":
+                args.extend(["--rendering-driver", "metal"])
             try:
                 launch(test, [*args, "--", "--offline-demo"], [marker], directory)
             except (RuntimeError, subprocess.SubprocessError) as error:

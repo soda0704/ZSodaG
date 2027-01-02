@@ -207,4 +207,6 @@ func run() -> void:
 	current_scene = null
 	for frame in 3:
 		await process_frame
+	# Let the audio server release playback references after the world exits.
+	await create_timer(0.15, true, false, true).timeout
 	quit(0 if failures.is_empty() else 1)

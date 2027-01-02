@@ -15,6 +15,7 @@ import tempfile
 import time
 import zipfile
 
+GODOT_VERSION = "4.8.stable"
 STAGES = ("prepare_level_loading", "prepare_export_resources", "write_build_identity")
 TARGETS = {"windows": "Windows", "linux": "Linux", "macos": "macOS"}
 PAIR = "linux-macos"
@@ -111,7 +112,7 @@ def platforms(target):
 def native_template(godot, target):
     value = subprocess.check_output([str(godot), "--version"], text=True,
                                     timeout=20, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).strip()
-    match = re.search(r"(?m)^(4\.8\.stable)(?:\.|$)", value)
+    match = re.search(rf"(?m)^({re.escape(GODOT_VERSION)})(?:\.|$)", value)
     if not match:
         raise RuntimeError(f"Release packages require Godot 4.8 stable; got {value}.")
     version = match[1]

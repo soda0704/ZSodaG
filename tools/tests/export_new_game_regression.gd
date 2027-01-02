@@ -26,6 +26,8 @@ func finish() -> void:
 		await process_frame
 		if DisplayServer.get_name() != "headless":
 			await RenderingServer.frame_post_draw
+	# Let the audio server release playback references after the world exits.
+	await create_timer(0.15, true, false, true).timeout
 	quit(0 if failures.is_empty() else 1)
 
 func capture(label: String) -> void:

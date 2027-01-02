@@ -46,9 +46,25 @@ func check_fonts() -> void:
 			if not found: missing += ch
 		check(missing.is_empty(), "embedded glyphs %s (%s), missing [%s]" % [label, font.get_font_name(), missing])
 
+func check_loading_plan() -> void:
+	const Plan = preload("res://scripts/network/level_load_plan.gd")
+	var plan := load(Plan.PLAN_PATH)
+	if not plan or plan.get_meta("schema", 0) != Plan.SCHEMA:
+		check(false, "packaged loading plan matches the game")
+		return
+	var chunks: Dictionary = plan.get_meta("chunks", {})
+	var signatures: Dictionary = plan.get_meta("signatures", {})
+	check(chunks.has(Plan.ROOT_PATH) and chunks.has("res://scenes/levels/snow_exterior.tscn"),
+		"loading plan covers the base and snow terrain")
+	for path in chunks:
+		var scene := load(path) as PackedScene
+		check(scene != null and Plan.signature(scene, chunks[path]) == signatures.get(path, ""),
+			"loading plan matches exported scene " + path)
+
 func run() -> void:
 	check(FileAccess.file_exists("res://project.binary"), "audit runs against the exported package")
 	check_fonts()
+	check_loading_plan()
 	var manifest: Variant = JSON.parse_string(FileAccess.get_file_as_string(OS.get_environment("NORTHERNLAB_EXPORT_MANIFEST")))
 	if not manifest is Dictionary:
 		check(false, "export audit manifest is readable")

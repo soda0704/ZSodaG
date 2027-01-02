@@ -29,13 +29,18 @@ func shot(label: String) -> Image:
 	image.save_png(output + label + ".png")
 	return image
 
+# The display profile can maximize the game after the requested 1600x900 startup.
+# Always sample the same portion of the camera frame, including on HiDPI screens.
+func sample_frame(image: Image, x: int, y: int) -> Color:
+	return image.get_pixel(x * image.get_width() / 1600, y * image.get_height() / 900)
+
 func difference(a: Image, b: Image) -> float:
 	var result := 0.0
 	var count := 0
 	for y in range(400, 850, 6):
 		for x in range(350, 1250, 6):
-			var ca := a.get_pixel(x, y)
-			var cb := b.get_pixel(x, y)
+			var ca := sample_frame(a, x, y)
+			var cb := sample_frame(b, x, y)
 			result += absf(ca.r-cb.r) + absf(ca.g-cb.g) + absf(ca.b-cb.b)
 			count += 1
 	return result / (count * 3)
@@ -43,7 +48,7 @@ func difference(a: Image, b: Image) -> float:
 func ground_luminance(image: Image) -> float:
 	var value := 0.0
 	for y in range(480,660,4):
-		for x in range(650,1050,4): value += image.get_pixel(x,y).get_luminance()
+		for x in range(650,1050,4): value += sample_frame(image, x, y).get_luminance()
 	return value / 4500.0
 
 func check_garage_snow_lighting(base: Node3D) -> void:
@@ -288,7 +293,12 @@ func run() -> void:
 		for distance in range(14, 26):
 			var sample := Vector3(side.x * distance, 0, side.y * distance)
 			var height: float = terrain.data.get_surface_height(sample)
-			var probe := PhysicsRayQueryParameters3D.create(sample + Vector3.UP * 5.0, sample - Vector3.UP * 2.0, 1, [actor.get_rid()])
+			if not is_finite(height):
+				hillside = false
+				continue
+			# Measure the ground itself, below the solar panels over the southeast toe.
+			sample.y = height
+			var probe := PhysicsRayQueryParameters3D.create(sample + Vector3.UP * 0.5, sample - Vector3.UP * 0.5, 1, [actor.get_rid()])
 			var hit := actor.get_world_3d().direct_space_state.intersect_ray(probe)
 			hillside = hillside and is_finite(height) and hit.get("collider") == terrain
 			if hit.get("collider") != terrain or (not hit.is_empty() and absf(Vector3(hit.position).y - height) >= 0.06) or (is_finite(previous_height) and absf(height - previous_height) >= 0.8):

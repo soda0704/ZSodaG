@@ -6,6 +6,12 @@ const RECEIVER_LAYER := 1 << 19
 const EXTERIOR_LAYER := 1 << 16
 var _receivers: Dictionary = {}
 
+func _enter_tree() -> void:
+	if Engine.is_editor_hint(): return
+	# Reattach the same probe resources if this scene is reused.
+	for probe: ReflectionProbe in $Fallback.get_children():
+		RenderingServer.instance_set_base(probe.get_instance(), probe.get_base())
+
 func _ready() -> void:
 	add_to_group("interior_ambient_occlusion")
 	_tag_tree(get_parent())
@@ -44,6 +50,12 @@ func _tag_added(id: int) -> void:
 	_tag_tree(node)
 
 func _exit_tree() -> void:
+	# Godot 4.8 may render a pending probe after change_scene_to_file has
+	# detached its world, before the old scene is freed. Unbind it now to
+	# remove it from the renderer's update list. Keep the node's own RID.
+	if not Engine.is_editor_hint():
+		for probe: ReflectionProbe in $Fallback.get_children():
+			RenderingServer.instance_set_base(probe.get_instance(), RID())
 	for id in _receivers:
 		var node := instance_from_id(id) as GeometryInstance3D
 		if is_instance_valid(node) and node.is_inside_tree():
