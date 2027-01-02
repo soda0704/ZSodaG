@@ -63,7 +63,7 @@ def run(argv, folder, flag, label):
     if log is not None:
         with log.open(encoding="utf-8", errors="replace") as stream:
             for line in stream:
-                if line.startswith(("ERROR:", "SCRIPT ERROR:", "FAIL ", "Unicode parsing error")):
+                if line.startswith(("ERROR:", "SCRIPT ERROR:", "SHADER ERROR:", "FAIL ", "Unicode parsing error")):
                     raise RuntimeError(f"{label}: {line.strip()}")
 
 
@@ -111,11 +111,14 @@ def platforms(target):
 def native_template(godot, target):
     value = subprocess.check_output([str(godot), "--version"], text=True,
                                     timeout=20, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).strip()
-    match = re.search(r"(?m)^(4\.7(?:\.2)?\.stable)(?:\.|$)", value)
+    match = re.search(r"(?m)^(4\.8\.stable)(?:\.|$)", value)
     if not match:
-        raise RuntimeError(f"Release packages require Godot 4.7 / 4.7.2 stable; got {value}.")
+        raise RuntimeError(f"Release packages require Godot 4.8 stable; got {value}.")
     version = match[1]
     directory = template_directory(godot, version)
+    marker = directory / "version.txt"
+    if marker.is_file() and marker.read_text(encoding="utf-8").strip() != version:
+        raise RuntimeError(f"Template version mismatch: expected {version} in {marker}")
     missing = [TEMPLATES[t] for t in platforms(target)
                if not (directory / TEMPLATES[t]).is_file() or not (directory / TEMPLATES[t]).stat().st_size]
     if missing:
@@ -245,7 +248,7 @@ def check_native_start(target, export, cancel):
         subprocess.run([exe, "--headless", "--log-file", log, "--", "--offline-demo", "--startup-check"],
                        cwd=exe.parent, env=env, timeout=90, check=True)
         output = log.read_text(encoding="utf-8")
-        if not re.search(r"^PASS packaged executable", output, re.M) or re.search(r"^(SCRIPT ERROR|ERROR):", output, re.M):
+        if not re.search(r"^PASS packaged executable", output, re.M) or re.search(r"^(SCRIPT ERROR|SHADER ERROR|ERROR):", output, re.M):
             raise RuntimeError(f"Native startup failed:\n{output[-2000:]}")
     return "startup passed"
 
@@ -353,7 +356,7 @@ def build_from_snapshot(target, root, godot, session, version, cancel, work, nat
                 run([godot, "--headless", "--path", work, "--log-file", log, "--script", f"res://tools/tests/{test}.gd"],
                     work, cancel, test)
                 text = log.read_text(encoding="utf-8")
-                if re.search(r"^(ERROR:|SCRIPT ERROR:|FAIL )", text, re.M) or not re.search(r"FAILURES 0\b|failures=0\b", text):
+                if re.search(r"^(ERROR:|SCRIPT ERROR:|SHADER ERROR:|FAIL )", text, re.M) or not re.search(r"FAILURES 0\b|failures=0\b", text):
                     raise RuntimeError(f"{test} failed:\n{text[-2000:]}")
     check_cancel(cancel)
     output = root / "build/packages" / target / session.name

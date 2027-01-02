@@ -288,7 +288,7 @@ render_mode blend_mix,depth_draw_opaque,cull_back,diffuse_burley,specular_schlic
 
 
 
-uniform vec3 _camera_pos = vec3(0.f);
+uniform vec3 _target_pos = vec3(0.f);
 uniform float _mesh_size = 48.f;
 uniform uint _background_mode = 1u; 
 uniform uint _mouse_layer = 0x80000000u; 
@@ -401,7 +401,7 @@ float snow_surface_depth(vec2 point, float filter_spacing) {
  vec2 uv = (point + vec2(512.5, 768.5)) / vec2(2048.0, 1536.0);
  if (any(lessThanEqual(uv, vec2(0.0))) || any(greaterThanEqual(uv, vec2(1.0)))) { return 0.0; }
  float depth = max(rounded_snow_profile(uv).x, entry_drift_depth(point));
- float view_distance = distance(point, _camera_pos.xz);
+ float view_distance = distance(point, _target_pos.xz);
  if (depth > 0.01 && view_distance < 34.0 && snow_tile_count > 0) {
   vec2 contact = filter_spacing < 0.5 ? snow_contact_at(point) : settled_snow_at(point, filter_spacing);
   float near_weight = 1.0 - smoothstep(21.0, 34.0, view_distance);
@@ -432,18 +432,20 @@ void vertex() {
  v_vertex = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 
  
- v_vertex_xz_dist = length(v_vertex.xz - _camera_pos.xz);
+ v_vertex_xz_dist = length(v_vertex.xz - _target_pos.xz);
 
  
  float scale = MODEL_MATRIX[0][0];
- float vertex_lerp = smoothstep(0.55, 0.95, (v_vertex_xz_dist / scale - _mesh_size - 4.0) / (_mesh_size - 2.0));
+ // Terrain3D 1.1 uses square clipmap rings centred on the tracking target.
+ vec2 offset_xz = abs(v_vertex.xz - _target_pos.xz);
+ float vertex_lerp = smoothstep(0.0, 1.0, (max(offset_xz.x, offset_xz.y) / scale - _mesh_size - 4.0) / (_mesh_size - 4.0));
  vec2 v_fract = fract(VERTEX.xz * 0.5) * 2.0;
  
  vec2 shift = (scale < _vertex_spacing + 1e-6) ? 
  
  mix(v_fract, vec2(v_fract.x, -v_fract.y),
- round(fract(round(mod(v_vertex.z * _vertex_density, 4.0)) *
- round(mod(v_vertex.x * _vertex_density, 4.0)) * 0.25))
+ round(fract(round(mod(v_vertex.z / scale, 4.0)) *
+ round(mod(v_vertex.x / scale, 4.0)) * 0.25))
  ) :
  
  v_fract * round((fract(v_vertex.xz * 0.25 / scale) - 0.5) * 4.0);

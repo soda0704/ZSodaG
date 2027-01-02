@@ -21,7 +21,7 @@ class DispatchTests(unittest.TestCase):
                 build.select_target(host, target, iscc)
 
     def test_engine_version_gate(self):
-        for version in ("4.8.stable.official", "4.7.beta1", "4.7.20.stable"):
+        for version in ("4.7.stable", "4.7.2.stable.steam", "4.8.beta1", "4.8.1.stable", "4.80.stable", "4.9.stable"):
             with patch.object(build.package.subprocess, "check_output", return_value=version):
                 with self.assertRaisesRegex(RuntimeError, "require Godot"):
                     build.package.native_template(Path("godot"), "linux")
@@ -31,16 +31,20 @@ class DispatchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "_sc_").touch()
-            for version in ("4.7.stable", "4.7.2.stable"):
-                directory = root / "editor_data/export_templates" / version
-                directory.mkdir(parents=True)
+            directory = root / "editor_data/export_templates/4.8.stable"
+            directory.mkdir(parents=True)
+            for version in ("4.8.stable", "4.8.stable.official.6b1d9928d", "4.8.stable.steam.6b1d9928d"):
+                (directory / "version.txt").write_text("4.8.stable\n")
                 (directory / "linux_release.x86_64").write_bytes(b"linux")
-                (directory / "macos.zip").touch()
+                (directory / "macos.zip").write_bytes(b"")
                 with patch.object(build.package.subprocess, "check_output", return_value=version):
                     with self.assertRaisesRegex(RuntimeError, "macos.zip"):
                         build.package.native_template(root / "godot", "linux-macos")
                     (directory / "macos.zip").write_bytes(b"mac")
                     self.assertEqual(build.package.native_template(root / "godot", "linux-macos"), version)
+                    (directory / "version.txt").write_text("4.7.stable")
+                    with self.assertRaisesRegex(RuntimeError, "version mismatch"):
+                        build.package.native_template(root / "godot", "linux-macos")
 
 
 if __name__ == "__main__":

@@ -67,7 +67,7 @@ func run() -> void:
 	for location: Vector2i in terrain.data.get_region_locations():
 		var size := terrain.region_size * terrain.vertex_spacing
 		var point := Vector3((location.x + 0.5) * size, 0.0, (location.y + 0.5) * size)
-		var height := terrain.data.get_height(point)
+		var height := terrain.data.get_surface_height(point)
 		if not is_finite(height): continue
 		sampled += 1
 		var query := PhysicsRayQueryParameters3D.create(Vector3(point.x, height + 0.7, point.z), Vector3(point.x, height - 0.7, point.z), terrain.collision_layer)
@@ -128,7 +128,7 @@ func capture_visuals(level: Node3D, terminal: DayTwoTerminal) -> void:
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(output.path_join("terminal.png"))
 	var outside := Vector3(-70.0, 0.0, 70.0)
-	outside.y = level.get_node("SnowExterior/Terrain3D").data.get_height(outside) + 0.1
+	outside.y = level.get_node("SnowExterior/Terrain3D").data.get_surface_height(outside) + 0.1
 	player.teleport_authoritative(outside, 0.0)
 	player.camera.look_at(Vector3(0.0, 3.0, 0.0))
 	for frame in 20: await process_frame

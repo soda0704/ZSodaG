@@ -13,13 +13,13 @@ from tools import build, launcher_desktop as desktop
 
 class DesktopEntryTests(unittest.TestCase):
     def test_mac_app_bundle_with_spaces(self):
-        executable = "/Applications/Godot 4.7.app/Contents/MacOS/Godot"
+        executable = "/Applications/Godot 4.8.app/Contents/MacOS/Godot"
         with patch.object(shutil, "which", return_value=executable) as lookup:
-            self.assertEqual(build.resolve_executable("/Applications/Godot 4.7.app"), Path(executable).resolve())
-            lookup.assert_called_once_with(os.path.join("/Applications/Godot 4.7.app", "Contents/MacOS/Godot"))
+            self.assertEqual(build.resolve_executable("/Applications/Godot 4.8.app"), Path(executable).resolve())
+            lookup.assert_called_once_with(os.path.join("/Applications/Godot 4.8.app", "Contents/MacOS/Godot"))
 
     def test_editor_precedence_and_linux_alias(self):
-        with patch.dict(os.environ, {"GODOT": "other", "GODOT_PLAYTEST": "legacy", "GODOT_RELEASE": "pinned"}):
+        with patch.dict(os.environ, {"GODOT": "other", "GODOT_RELEASE": "pinned"}):
             self.assertEqual(build.default_editor(), "pinned")
         with patch.dict(os.environ, {}, clear=True), patch.object(shutil, "which", side_effect=[None, "/opt/godot4"]):
             self.assertEqual(build.default_editor(), "/opt/godot4")

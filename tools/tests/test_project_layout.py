@@ -13,6 +13,12 @@ spec.loader.exec_module(builder)
 
 
 class ProjectLayoutTests(unittest.TestCase):
+    def test_engine_and_terrain_versions(self):
+        project = (ROOT / "project.godot").read_text(encoding="utf-8")
+        self.assertIn('config/features=PackedStringArray("4.8", "Forward Plus")', project)
+        terrain = (ROOT / "addons/terrain_3d/plugin.cfg").read_text(encoding="utf-8")
+        self.assertIn('version="1.1.0"', terrain)
+
     def test_desktop_native_libraries(self):
         addons = ROOT / "addons"
         steam = addons / "godotsteam"

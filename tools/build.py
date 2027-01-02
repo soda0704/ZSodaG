@@ -41,7 +41,7 @@ def resolve_executable(value):
 
 
 def default_editor():
-    explicit = os.environ.get("GODOT_RELEASE") or os.environ.get("GODOT_PLAYTEST") or os.environ.get("GODOT")
+    explicit = os.environ.get("GODOT_RELEASE") or os.environ.get("GODOT")
     if explicit:
         return explicit
     for command in ("godot", "godot4"):

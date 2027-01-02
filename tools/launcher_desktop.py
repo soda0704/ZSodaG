@@ -54,7 +54,7 @@ class DesktopLauncher:
         self.pair = tk.BooleanVar(window, False)
         self.option = ttk.Checkbutton(box, text=f"Также собрать для {other}", variable=self.pair, command=self.refresh)
         self.option.grid(row=2, sticky="w")
-        ttk.Label(box, text="Godot 4.7 / 4.7.2 stable · шаблоны той же версии").grid(row=3, sticky="w", pady=(16, 4))
+        ttk.Label(box, text="Godot 4.8 stable · шаблоны той же версии").grid(row=3, sticky="w", pady=(16, 4))
         initial = build.default_editor()
         if self.saved_editor.is_file():
             initial = self.saved_editor.read_text(encoding="utf-8").strip() or initial

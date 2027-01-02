@@ -130,7 +130,7 @@ class LauncherTests(unittest.TestCase):
                             archive.writestr(prefix + "Frameworks/" + lib, binary)
 
             with patch.object(builder, "snapshot") as copy, patch.object(builder, "run", side_effect=fake_run) as run:
-                builder.build_from_snapshot("linux-macos", root, godot, session, "4.7.stable", session/"cancel.flag", work)
+                builder.build_from_snapshot("linux-macos", root, godot, session, "4.8.stable", session/"cancel.flag", work)
             copy.assert_called_once()
             self.assertEqual([call.args[-1] for call in run.call_args_list],
                              ["Importing resources", *builder.STAGES, "Exporting Linux", "Exporting macOS"])
@@ -160,7 +160,7 @@ class LauncherTests(unittest.TestCase):
             with patch.object(builder, "snapshot"), patch.object(builder, "prepare"), \
                     patch.object(builder, "export_desktop", side_effect=[([], "ok"), RuntimeError("mac failed")]):
                 with self.assertRaisesRegex(RuntimeError, "mac failed"):
-                    builder.build_from_snapshot("linux-macos", root, "godot", root/"session", "4.7.stable", root/"cancel.flag", work)
+                    builder.build_from_snapshot("linux-macos", root, "godot", root/"session", "4.8.stable", root/"cancel.flag", work)
             self.assertFalse((root / "build/packages").exists())
 
     def test_native_checks_require_clean_startup_log_and_isolated_profile(self):

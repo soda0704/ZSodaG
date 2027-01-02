@@ -70,7 +70,7 @@ func finish_loading() -> bool:
 	preload("res://scripts/network/level_load_job.gd").trace("maps_end")
 	await get_tree().process_frame
 	preload("res://scripts/network/level_load_job.gd").trace("instances_begin")
-	$Terrain3D.get_instancer().update_mmis(true)
+	$Terrain3D.get_instancer().update_mmis(-1, Vector2i.MAX, true)
 	preload("res://scripts/network/level_load_job.gd").trace("instances_end")
 	await get_tree().process_frame
 	# Retain full-world collision for distant objects and the other player.
@@ -95,7 +95,6 @@ func _ready() -> void:
 	_finish_setup.call_deferred()
 
 func _finish_setup() -> void:
-	# Native collision aliases are not serialized by Terrain3D 1.0.2.
 	# Full terrain collision also supports remote players away from the host camera.
 	if not Engine.is_editor_hint() and not _loading_terrain:
 		$Terrain3D.collision_mode = Terrain3DCollision.FULL_GAME

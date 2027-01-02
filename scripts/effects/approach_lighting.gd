@@ -19,7 +19,7 @@ func _ready() -> void:
 		var point: Vector2 = child.get_meta("target")
 		var target := Vector3(point.x, 0, point.y)
 		if terrain and terrain.data:
-			var height := terrain.data.get_height(target)
+			var height := terrain.data.get_surface_height(target)
 			if is_finite(height):
 				target.y = height
 		for side in ["Left", "Right"]:

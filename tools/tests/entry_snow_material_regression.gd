@@ -147,15 +147,15 @@ func run() -> void:
 	var missing := 0
 	for i in 21:
 		var point := Vector3(-88, 0, 80).lerp(Vector3(-42, 0, 3), i / 20.0)
-		var h: float = terrain.data.get_height(point)
+		var h: float = terrain.data.get_surface_height(point)
 		var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(point.x, h+2, point.z), Vector3(point.x, h-2, point.z), 1, [actor.get_rid()]))
 		if not is_finite(h) or hit.is_empty(): missing += 1
 	check(missing == 0, "continuous collision along approach: 21 ground probes")
 	var at := Vector3(-47.4, 0, 13)
-	at.y = terrain.data.get_height(at) + 0.05
+	at.y = terrain.data.get_surface_height(at) + 0.05
 	actor.teleport_authoritative(at, 0)
 	actor.camera.rotation = Vector3.ZERO
-	actor.head.look_at(Vector3(-41, terrain.data.get_height(Vector3(-41,0,6))+0.1, 6))
+	actor.head.look_at(Vector3(-41, terrain.data.get_surface_height(Vector3(-41,0,6))+0.1, 6))
 	material.set_shader_param("entry_snow_enabled", false)
 	var before := await shot("entry-day-before")
 	material.set_shader_param("entry_snow_enabled", true)
@@ -164,9 +164,9 @@ func run() -> void:
 	print("DAY MATERIAL DIFFERENCE ", change)
 	check(change > 0.003, "new material visibly renders in the actual approach")
 	# Snow006 also replaces the old field material away from the route.
-	at = Vector3(-180, 0, 110); at.y = terrain.data.get_height(at) + 0.05
+	at = Vector3(-180, 0, 110); at.y = terrain.data.get_surface_height(at) + 0.05
 	actor.teleport_authoritative(at, 0)
-	actor.head.look_at(Vector3(-188, terrain.data.get_height(Vector3(-188,0,110)), 110))
+	actor.head.look_at(Vector3(-188, terrain.data.get_surface_height(Vector3(-188,0,110)), 110))
 	material.set_shader_param("entry_snow_enabled", false)
 	before = await shot("outside-before")
 	material.set_shader_param("entry_snow_enabled", true)
@@ -179,8 +179,8 @@ func run() -> void:
 	if tracks._snow_deformation != null:
 		for origin: Vector3 in [Vector3(-61, 0, 15), Vector3(-180, 0, 110), Vector3(64, 0, -66)]:
 			var finish := origin + Vector3(1.7, 0, 0)
-			origin.y = terrain.data.get_height(origin) + 0.04
-			finish.y = terrain.data.get_height(finish) + 0.04
+			origin.y = terrain.data.get_surface_height(origin) + 0.04
+			finish.y = terrain.data.get_surface_height(finish) + 0.04
 			tracks._actors.clear()
 			actor.global_position = origin
 			await physics_frame
@@ -214,14 +214,14 @@ func run() -> void:
 		tracks._actors.clear()
 		for step in range(11):
 			var contact := drift + Vector3.FORWARD * (step * 0.65)
-			contact.y = terrain.data.get_height(contact) + 0.04
+			contact.y = terrain.data.get_surface_height(contact) + 0.04
 			actor.global_position = contact
 			await physics_frame
 			tracks._sample(actor, false)
 		snow.flush(terrain.material, tracks._clock + 0.08)
-		var viewer := Vector3(57, terrain.data.get_height(Vector3(57, 0, -58)) + 0.04, -58)
+		var viewer := Vector3(57, terrain.data.get_surface_height(Vector3(57, 0, -58)) + 0.04, -58)
 		actor.teleport_authoritative(viewer, 0)
-		actor.head.look_at(Vector3(57, terrain.data.get_height(Vector3(57, 0, -64)), -64))
+		actor.head.look_at(Vector3(57, terrain.data.get_surface_height(Vector3(57, 0, -64)), -64))
 		tracks._snow_tiles.update(tracks, terrain, snow._origins, tracks._clock + 0.2)
 		check(int(material.get_shader_param("fine_snow_tile_count")) >= 2, "rendered deformation spans adjacent detailed snow tiles")
 		for mark in tracks._marks: mark.node.hide()
@@ -235,7 +235,7 @@ func run() -> void:
 		check(deformation_difference > 0.0003, "the terrain itself renders displacement away from the base")
 		var patches = tracks._snow_tiles
 		var original_patches: Dictionary = patches._patches.duplicate()
-		var cross_seam := Vector3(57, terrain.data.get_height(Vector3(57, 0, -66)) + 0.04, -66)
+		var cross_seam := Vector3(57, terrain.data.get_surface_height(Vector3(57, 0, -66)) + 0.04, -66)
 		actor.teleport_authoritative(cross_seam, 0)
 		await process_frame
 		patches.update(tracks, terrain, snow._origins, tracks._clock + 0.4)
@@ -260,8 +260,8 @@ func run() -> void:
 	for lane: float in [-2.5, 3.0]:
 		var start := Vector3(-39.25, 0, lane)
 		var end := Vector3(-41.20, 0, lane)
-		start.y = terrain.data.get_height(start) + 0.04
-		end.y = terrain.data.get_height(end) + 0.04
+		start.y = terrain.data.get_surface_height(start) + 0.04
+		end.y = terrain.data.get_surface_height(end) + 0.04
 		check(SnowDriftProfile.entry_depth(Vector2(start.x, lane)) > 0.022, "shallow settled snow reaches entrance lane %.1f" % lane)
 		tracks._actors.clear()
 		actor.global_position = start
@@ -287,7 +287,7 @@ func run() -> void:
 		var previous_height := INF
 		for distance in range(14, 26):
 			var sample := Vector3(side.x * distance, 0, side.y * distance)
-			var height: float = terrain.data.get_height(sample)
+			var height: float = terrain.data.get_surface_height(sample)
 			var probe := PhysicsRayQueryParameters3D.create(sample + Vector3.UP * 5.0, sample - Vector3.UP * 2.0, 1, [actor.get_rid()])
 			var hit := actor.get_world_3d().direct_space_state.intersect_ray(probe)
 			hillside = hillside and is_finite(height) and hit.get("collider") == terrain
@@ -299,19 +299,19 @@ func run() -> void:
 				hillside = hillside and absf(height - previous_height) < 0.8
 			previous_height = height
 		check(hillside, "corner %s has continuous terrain and matching ground collision through its toe" % side)
-		var ridge: float = terrain.data.get_height(Vector3(side.x * 14, 0, side.y * 14))
-		var inside: float = terrain.data.get_height(Vector3(side.x * 12, 0, side.y * 12))
+		var ridge: float = terrain.data.get_surface_height(Vector3(side.x * 14, 0, side.y * 14))
+		var inside: float = terrain.data.get_surface_height(Vector3(side.x * 12, 0, side.y * 12))
 		check(ridge > 2.15 and ridge < 3.55 and inside < 0.1,
 			"corner %s retains its height without pushing snow through the interior floor" % side)
 		var foot := Vector3(side.x * 18, 0, side.y * 18)
-		foot.y = terrain.data.get_height(foot) + 0.04
+		foot.y = terrain.data.get_surface_height(foot) + 0.04
 		var before_count: int = tracks._marks.size()
 		tracks._stamp(tracks.footprint_scene, foot, Vector3.FORWARD, actor)
 		check(tracks._marks.size() == before_count + 1, "one terrain foot contact at corner %s" % side)
 	var count_before: int = tracks._marks.size()
 	for step in 11:
 		var foot := Vector3(-39.5 - step * 0.7, 0, -2.5)
-		foot.y = terrain.data.get_height(foot) + 0.04
+		foot.y = terrain.data.get_surface_height(foot) + 0.04
 		actor.global_position = foot; actor.rotation.y = PI * 0.5
 		await physics_frame
 		tracks._sample(actor, false)
@@ -319,9 +319,9 @@ func run() -> void:
 	var boot: Decal = tracks._marks[-1].node
 	check(boot.texture_albedo != (tracks._marks[-2].node as Decal).texture_albedo, "left and right boots use distinct tread maps")
 	check(boot.texture_normal != null and boot.texture_orm != null, "boot impressions have relief and roughness maps")
-	at = Vector3(-43.5,0,0.5); at.y = terrain.data.get_height(at) + 0.04
+	at = Vector3(-43.5,0,0.5); at.y = terrain.data.get_surface_height(at) + 0.04
 	actor.teleport_authoritative(at,0)
-	actor.head.look_at(Vector3(-43.5,terrain.data.get_height(Vector3(-43.5,0,-2.5)),-2.5))
+	actor.head.look_at(Vector3(-43.5,terrain.data.get_surface_height(Vector3(-43.5,0,-2.5)),-2.5))
 	after = await shot("bootprints-day")
 	for mark in tracks._marks: mark.node.visible = false
 	before = await shot("bootprints-hidden")
@@ -333,9 +333,9 @@ func run() -> void:
 	actor.global_position.x += 0.8; tracks._sample(actor,false)
 	check(tracks._marks.size() == mark_count, "no boot marks generated on the base floor")
 	# Existing player equipment, with controlled night ambient light.
-	at = Vector3(-54, 0, 9); at.y = terrain.data.get_height(at) + 0.05
+	at = Vector3(-54, 0, 9); at.y = terrain.data.get_surface_height(at) + 0.05
 	actor.teleport_authoritative(at, 0)
-	actor.head.look_at(Vector3(-49, terrain.data.get_height(Vector3(-49,0,5)), 5))
+	actor.head.look_at(Vector3(-49, terrain.data.get_surface_height(Vector3(-49,0,5)), 5))
 	var lighting = base.get_node("WorldLighting")
 	lighting.set_process(false)
 	var original_environment: Environment = actor.camera.environment
@@ -382,21 +382,21 @@ func run() -> void:
 	for index in 93:
 		var z := float(index + 3)
 		var marker := Vector3(SnowDriftProfile.route_x_at(z), 0.0, z)
-		var height := terrain.data.get_height(marker) as float
+		var height := terrain.data.get_surface_height(marker) as float
 		continuous_route = continuous_route and is_finite(height)
 		if is_finite(old_height):
 			continuous_route = continuous_route and absf(height - old_height) < 0.7
 		old_height = height
 	check(continuous_route, "the winding landing route has continuous walkable terrain")
 	at = Vector3(-72.0, 0.0, 26.0)
-	at.y = terrain.data.get_height(at) + 0.04
+	at.y = terrain.data.get_surface_height(at) + 0.04
 	actor.teleport_authoritative(at, 0)
-	actor.head.look_at(Vector3(-72, terrain.data.get_height(Vector3(-72, 0, 62)), 62))
+	actor.head.look_at(Vector3(-72, terrain.data.get_surface_height(Vector3(-72, 0, 62)), 62))
 	await shot("winding-landing-route")
 	at = Vector3(79, 0, 33)
-	at.y = terrain.data.get_height(at) + 0.08
+	at.y = terrain.data.get_surface_height(at) + 0.08
 	actor.teleport_authoritative(at, 0)
-	actor.head.look_at(Vector3(43, terrain.data.get_height(Vector3(43, 0, 17)) + 0.7, 17))
+	actor.head.look_at(Vector3(43, terrain.data.get_surface_height(Vector3(43, 0, 17)) + 0.7, 17))
 	await shot("snow-leeward-base")
 	await check_garage_snow_lighting(base)
 	actor = null; current_scene = null; base.queue_free()

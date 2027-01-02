@@ -38,6 +38,22 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+      - name: Install pinned Terrain3D for the 4.8 test branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/terrain.zip"
+          curl -fsSL --retry 3 https://github.com/TokisanGames/Terrain3D/releases/download/v1.1.0-stable/Terrain3D_v1.1.0-stable.zip -o "$archive"
+          echo "51b78bc758f5759cbc8eaaab14e5cf4e8661717e265fdd760f5abf945f15b243  $archive" | shasum -a 256 -c -
+          mv addons/terrain_3d "$RUNNER_TEMP/old-terrain"
+          unzip -q "$archive" 'addons/terrain_3d/*'
+          # Use the editor's effective scale. Godot 4.8 no longer returns the legacy integer.
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("addons/terrain_3d/src/double_slider.gd")
+          s = p.read_text(encoding="utf-8")
+          p.write_text(s[:s.index("\t# Setup Display Scale")] + "\tdisplay_scale = EditorInterface.get_editor_scale()\n" + s[s.index("\tupdate_label()"):], encoding="utf-8")
+          PY
       - name: Check native libraries and build scripts
         shell: bash
         run: |
@@ -58,15 +74,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag=4.7-stable
+          tag=4.8-stable
+          version="${tag/-/.}"
           if [[ "$RUNNER_OS" == Linux ]]; then
             editor="Godot_v${tag}_linux.x86_64"
             executable="$RUNNER_TEMP/$editor"
-            templates="$HOME/.local/share/godot/export_templates/4.7.stable"
+            templates="$HOME/.local/share/godot/export_templates/$version"
           else
             editor="Godot_v${tag}_macos.universal"
             executable="$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot"
-            templates="$HOME/Library/Application Support/Godot/export_templates/4.7.stable"
+            templates="$HOME/Library/Application Support/Godot/export_templates/$version"
           fi
           cd "$RUNNER_TEMP"
           gh api "repos/godotengine/godot-builds/releases/tags/$tag" > release.json
