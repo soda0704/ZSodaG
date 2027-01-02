@@ -85,8 +85,11 @@ def audit(package, editor, work):
                    NORTHERNLAB_EXPECTED_IDENTITY=setting(work / "network_build.cfg", "identity"),
                    NORTHERNLAB_EXPECTED_VERSION=setting(work / "project.godot", "config/version"))
         exe, pack = unpack(package, root, env)
-        graphics = ["--windowed", "--resolution", "1280x720", "--audio-driver", "Dummy",
-                    "--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3"]
+        graphics = ["--windowed", "--resolution", "1280x720", "--audio-driver", "Dummy"]
+        # Xvfb uses software GL. Leave macOS on the project's normal renderer:
+        # the VM's ANGLE fallback cannot link the full Terrain3D material.
+        if platform.system() == "Linux":
+            graphics.extend(["--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3"])
 
         def launch(label, args, markers, cwd=pack.parent):
             log = root / (label + ".log")
