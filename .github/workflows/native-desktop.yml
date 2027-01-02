@@ -18,7 +18,51 @@ permissions:
   contents: read
 
 jobs:
+  terrain:
+    if: contains(github.event.head_commit.message, '[terrain-only]')
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [debug, release]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: TokisanGames/Terrain3D
+          ref: 629bbd65526bbdc3d1aa371840c7028055c30b02
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Terrain3D v1.1.0 for the game's minimum macOS
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -euo pipefail
+          python -m pip install scons==4.9.1
+          git submodule status
+          scons platform=macos arch=universal target=template_"$VARIANT" debug_symbols=no macos_deployment_target=15.0 -j4
+          base=libterrain.macos.$VARIANT
+          binary=project/addons/terrain_3d/bin/$base.framework/$base
+          lipo -verify_arch x86_64 arm64 "$binary"
+          for arch in x86_64 arm64; do
+            otool -arch "$arch" -l "$binary" | grep -E 'minos +15[.]0$'
+          done
+          mkdir artifact
+          cp "$binary" artifact/
+          cp LICENSE* artifact/
+          shasum -a 256 "$binary"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: terrain-macos15-${{ matrix.variant }}
+          path: artifact/
+          if-no-files-found: error
+          retention-days: 1
+
   native:
+    if: "!contains(github.event.head_commit.message, '[terrain-only]')"
     timeout-minutes: 90
     strategy:
       fail-fast: false
