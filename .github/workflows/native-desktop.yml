@@ -81,13 +81,14 @@ jobs:
             executable="$RUNNER_TEMP/$editor"
             templates="$HOME/.local/share/godot/export_templates/$version"
           else
-            editor="Godot_v${tag}_macos.universal"
+            editor="Godot_v${tag}_macos.$(uname -m)"
             executable="$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot"
             templates="$HOME/Library/Application Support/Godot/export_templates/$version"
           fi
           cd "$RUNNER_TEMP"
           gh api "repos/godotengine/godot-builds/releases/tags/$tag" > release.json
           for file in "$editor.zip" "Godot_v${tag}_export_templates.tpz"; do
+            echo "Verifying $file"
             expected=$(jq -er --arg name "$file" '.assets[] | select(.name == $name) | .digest | select(startswith("sha256:")) | split(":")[1]' release.json)
             gh release download "$tag" -R godotengine/godot-builds -p "$file"
             printf '%s  %s\n' "$expected" "$file" | shasum -a 256 -c -
