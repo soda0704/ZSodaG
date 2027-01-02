@@ -53,6 +53,9 @@ jobs:
           p = Path("addons/terrain_3d/src/double_slider.gd")
           s = p.read_text(encoding="utf-8")
           p.write_text(s[:s.index("\t# Setup Display Scale")] + "\tdisplay_scale = EditorInterface.get_editor_scale()\n" + s[s.index("\tupdate_label()"):], encoding="utf-8")
+          p = Path("addons/terrain_3d/src/export_plugin.gd")
+          s = p.read_text(encoding="utf-8").replace("plugin.terrain.get_version()", "plugin.get_plugin_version()")
+          p.write_text(s, encoding="utf-8")
           PY
       - name: Check native libraries and build scripts
         shell: bash
